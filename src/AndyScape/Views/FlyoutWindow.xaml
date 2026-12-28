@@ -1,0 +1,153 @@
+<Window
+    x:Class="AndyScape.Views.FlyoutWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="AndyScape">
+    <Window.SystemBackdrop>
+        <DesktopAcrylicBackdrop />
+    </Window.SystemBackdrop>
+
+    <!-- The scroller lets the panel take the height it needs. The window then follows the panel. -->
+    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden">
+        <ScrollViewer.KeyboardAccelerators>
+            <KeyboardAccelerator Key="Escape" Invoked="OnEscape" />
+        </ScrollViewer.KeyboardAccelerators>
+        <StackPanel x:Name="Panel" Width="360" Padding="16,10,16,16" SizeChanged="OnPanelSizeChanged">
+            <Grid Height="36" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <Image Width="20" Height="20" AutomationProperties.AccessibilityView="Raw" Source="ms-appx:///Assets/andyscape-256.png" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.HeadingLevel="Level1"
+                    FontWeight="SemiBold"
+                    Text="AndyScape" />
+                <Button
+                    Grid.Column="2"
+                    Margin="0,0,-8,0"
+                    Padding="8,6"
+                    AutomationProperties.Name="More options"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="More options">
+                    <FontIcon FontSize="16" Glyph="&#xE712;" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuFlyoutItem Click="OnOpen" Text="Open AndyScape" />
+                            <MenuFlyoutItem Click="OnBackgroundSettings" Text="Windows background settings" />
+                            <MenuFlyoutItem
+                                Command="{x:Bind Rotation.OpenLicenseCommand}"
+                                Text="{x:Bind Rotation.License, Mode=OneWay}"
+                                Visibility="{x:Bind Rotation.HasLicense, Mode=OneWay}" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem Click="OnExit" Text="Exit AndyScape" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+
+            <Grid Height="140" Margin="0,4,0,0" Background="#1B2530" CornerRadius="6">
+                <Image
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    AutomationProperties.AccessibilityView="Raw"
+                    Source="{x:Bind Rotation.Image, Mode=OneWay}"
+                    Stretch="UniformToFill" />
+                <ProgressRing Foreground="White" IsActive="{x:Bind Rotation.IsLoading, Mode=OneWay}" />
+            </Grid>
+
+            <TextBlock
+                Margin="0,13,0,0"
+                FontSize="16"
+                FontWeight="SemiBold"
+                MaxLines="2"
+                Text="{x:Bind Rotation.Title, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="Wrap" />
+            <TextBlock
+                Margin="0,2,0,0"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                MaxLines="3"
+                Text="{x:Bind Rotation.Credit, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="Wrap"
+                ToolTipService.ToolTip="{x:Bind Rotation.Credit, Mode=OneWay}" />
+            <TextBlock
+                Margin="0,10,0,0"
+                FontSize="13"
+                LineHeight="19"
+                MaxLines="6"
+                Text="{x:Bind Rotation.Description, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="Wrap"
+                Visibility="{x:Bind Rotation.HasDescription, Mode=OneWay}" />
+            <HyperlinkButton
+                Margin="0,5,0,0"
+                Padding="0,4"
+                AutomationProperties.Name="{x:Bind Rotation.SourceLink, Mode=OneWay}"
+                Command="{x:Bind Rotation.OpenSourceCommand}"
+                Visibility="{x:Bind Rotation.HasSource, Mode=OneWay}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock FontSize="13" Text="{x:Bind Rotation.SourceLink, Mode=OneWay}" />
+                    <FontIcon FontSize="12" Glyph="&#xE8A7;" />
+                </StackPanel>
+            </HyperlinkButton>
+
+            <Border Height="1" Margin="0,11,0,9" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="9">
+                <Ellipse Width="8" Height="8" Fill="{ThemeResource RotatingBrush}" Visibility="{x:Bind Rotation.IsRotating, Mode=OneWay}" />
+                <Ellipse Width="8" Height="8" Fill="{ThemeResource WaitingBrush}" Visibility="{x:Bind Rotation.IsWaiting, Mode=OneWay}" />
+                <TextBlock
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    AutomationProperties.LiveSetting="Polite"
+                    FontSize="13"
+                    Text="{x:Bind Rotation.Status, Mode=OneWay}"
+                    TextTrimming="CharacterEllipsis"
+                    ToolTipService.ToolTip="{x:Bind Rotation.Status, Mode=OneWay}" />
+                <Button
+                    Grid.Column="2"
+                    Margin="0,0,-8,0"
+                    Padding="8,6"
+                    AutomationProperties.Name="AndyScape settings"
+                    Click="OnOpen"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    ToolTipService.ToolTip="AndyScape settings">
+                    <FontIcon FontSize="16" Glyph="&#xE713;" />
+                </Button>
+            </Grid>
+
+            <Grid x:Name="Buttons" Margin="0,8,0,0" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="{x:Bind SecondColumn(Rotation.HasOther), Mode=OneWay}" />
+                </Grid.ColumnDefinitions>
+                <Button
+                    Height="33"
+                    Padding="8,0"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind Rotation.Main.Name, Mode=OneWay}"
+                    Command="{x:Bind Rotation.Main.Command, Mode=OneWay}"
+                    Style="{ThemeResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Main.Glyph, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind Rotation.Main.Text, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+                <Button
+                    Grid.Column="1"
+                    Height="33"
+                    Padding="8,0"
+                    HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="{x:Bind Rotation.Other.Name, Mode=OneWay}"
+                    Command="{x:Bind Rotation.Other.Command, Mode=OneWay}"
+                    Visibility="{x:Bind Rotation.HasOther, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Other.Glyph, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind Rotation.Other.Text, Mode=OneWay}" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

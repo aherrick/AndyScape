@@ -1,0 +1,74 @@
+# AndyScape
+
+[![Test](https://github.com/aherrick/AndyScape/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/aherrick/AndyScape/actions/workflows/test.yml)
+
+A Windows 11 app that puts a new photo on your desktop every so often: nebulas, mountains, coasts, skylines or your own pictures. It lives in the system tray, tells you what you're looking at and who made it, and needs no account or key.
+
+![AndyScape's window and its tray panel, on a desktop with the photo that both of them show](assets/andyscape.jpg)
+
+## Install
+
+1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
+2. AndyScape opens with a photo to look at. Your desktop stays as it is until you choose **Start rotation**.
+3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily.
+
+Close the window, and AndyScape goes on in the tray. Click its icon for the photo's story, **Next photo** and **Pause**. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**.
+
+## Photo sources
+
+**Photo sources** in the window shows where the photos in each category come from: how every source is set up, how many photos it has and when it was last asked. Switch off what you don't like, or choose **Check now** to try them all.
+
+![The sources of the Space category, each with its number of photos and the time it was last asked](assets/sources.png)
+
+| Built in | What it's used for |
+| --- | --- |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Featured_pictures) | Its featured pictures, in every category but Space |
+| [NASA](https://images.nasa.gov) | Space, and Earth from above |
+| [ESA/Hubble](https://esahubble.org/images/), [ESA/Webb](https://esawebb.org/images/), [ESO](https://www.eso.org/public/images/) and [NOIRLab](https://noirlab.edu/public/images/) | Each observatory's Top 100, for Space and Night sky |
+| [Library of Congress](https://www.loc.gov/collections/carol-m-highsmith/) | Carol M. Highsmith's photographs of America: mountains, water, cities, nature and Hawaii |
+| [WordPress Photo Directory](https://wordpress.org/photos/) | Mountains, water and tropical beaches, shared by volunteers |
+
+Built-in sources skip pictures of people, diagrams and signs as well as their descriptions allow. Only landscape photos of at least 1920 × 1080 are used, and the sharpest copy up to 3840 pixels wide.
+
+### Add your own
+
+Open a category and choose **Add source**:
+
+| Type | What to enter |
+| --- | --- |
+| Wikimedia Commons category | Its name or address, such as `Featured pictures of castles` |
+| NASA search | What to look for on [images.nasa.gov](https://images.nasa.gov) |
+| Library of Congress search | What to look for in Carol M. Highsmith's photographs |
+| WordPress photo search | What to look for in the [WordPress Photo Directory](https://wordpress.org/photos/) |
+| Another website's feed | The site's address. AndyScape looks for its RSS or Atom feed |
+
+AndyScape tries a source out before adding it, and says so if it can't use it. That happens with sites that have no feed, need an account or turn apps away, and with feeds whose photos are too small. What you add isn't filtered, so expect whatever that source has.
+
+## Good to know
+
+- Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
+- After sleep, the photo changes once at most, however many changes were missed.
+- When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
+- Every display gets the same photo. How it fits the display is up to **Windows background settings**. The lock screen isn't touched.
+
+## Your data
+
+Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub when you check for updates. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
+
+Updating or uninstalling the app leaves that folder alone, so to remove everything, uninstall the app and delete it.
+
+## Build and release
+
+You need the .NET 11 SDK (`winget install Microsoft.DotNet.SDK.11`).
+
+```powershell
+dotnet run --project src/AndyScape                 # with the same settings as an installed copy, so exit that first
+dotnet run --project src/AndyScape -- --dry-run    # with settings of its own, and without touching your desktop
+dotnet test --project tests/AndyScape.Tests        # offline, with made-up photos
+```
+
+The built-in sources are in [ShippedSources.cs](src/AndyScape/Providers/ShippedSources.cs), one line each.
+
+To release, push to `main`, then run the **Release** workflow in the Actions tab. It publishes the installers to a GitHub release, where installed copies find their update.
+
+Licensed under the [MIT License](LICENSE). The photos belong to their creators, who are named beside each one. The one above is from NASA, ESA, CSA and STScI.

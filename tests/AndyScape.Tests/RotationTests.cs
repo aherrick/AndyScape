@@ -1,0 +1,300 @@
+using AndyScape.Models;
+using static AndyScape.Models.PhotoCategory;
+
+namespace AndyScape.Tests;
+
+public class RotationTests
+{
+    private static readonly TimeSpan HalfHour = TimeSpan.FromMinutes(30);
+
+    [Fact]
+    public async Task FirstLaunch_PreviewsWithoutTouchingTheDesktop_AndStartAppliesThatPhoto()
+    {
+        await using var app = new TestApp(new FakeSource("a", 20, Space, Water));
+        await app.LaunchAsync();
+
+        Assert.Equal("nasa:carina_nebula", app.CurrentId);
+        await app.Rotation.NextAsync();
+        await app.Rotation.Filling;
+        Assert.NotEqual("nasa:carina_nebula", app.CurrentId);
+        Assert.Empty(app.Desktop.Applied);
+        Assert.Null(app.Rotation.NextChange);
+
+        var preview = app.Rotation.Current!;
+        await app.Rotation.StartAsync();
+        Assert.Equal([preview.FilePath!], app.Desktop.Applied);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+        await app.LaunchAsync();
+        Assert.True(app.Rotation.Started);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    [Fact]
+    public async Task Timer_ChangesOncePerInterval_AndStaysTwoAhead()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+
+        await app.PassAsync(HalfHour - TimeSpan.FromSeconds(1));
+        Assert.Single(app.Desktop.Applied);
+        await app.PassAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+        Assert.Equal(2, app.Store.State.Upcoming.Count);
+    }
+
+    [Fact]
+    public async Task AFullQueue_MeansNoDownloadsBetweenChanges_AndOneListLastsSixHours()
+    {
+        var source = new FakeSource("a", 60, Space);
+        await using var app = new TestApp(source);
+        await app.LaunchAndStartAsync();
+        var before = app.Internet.Downloads;
+
+        for (var i = 0; i < 11; i++)
+        {
+            await app.PassAsync(HalfHour);
+        }
+
+        Assert.Equal(before + 11, app.Internet.Downloads);
+        Assert.Equal(1, source.Requests);
+        await app.PassAsync(HalfHour);
+        Assert.Equal(2, source.Requests);
+    }
+
+    [Fact]
+    public async Task Next_ChangesNowAndRestartsTheInterval()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.PassAsync(TimeSpan.FromMinutes(20));
+
+        await app.Rotation.NextAsync();
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    [Fact]
+    public async Task ClickingNextRepeatedlyDuringADownload_ChangesOnce()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.Rotation.PauseAsync();
+        app.Store.State.Upcoming.Clear();
+        var release = new TaskCompletionSource();
+        app.Internet.Hold = release.Task;
+
+        var first = app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Rotation.IsBusy);
+        await Task.WhenAll(app.Rotation.NextAsync(), app.Rotation.NextAsync());
+        release.SetResult();
+        await first;
+        Assert.Equal(2, app.Desktop.Applied.Count);
+    }
+
+    [Fact]
+    public async Task Pause_StopsEverything_SurvivesARestart_AndResumeWaitsAFullInterval()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.Rotation.PauseAsync();
+        await app.PassAsync(TimeSpan.FromHours(5));
+        Assert.Single(app.Desktop.Applied);
+
+        await app.LaunchAsync();
+        Assert.Equal(PauseReason.User, app.Rotation.Pause);
+        await app.Rotation.NextAsync();
+        Assert.Equal(PauseReason.User, app.Rotation.Pause);
+        Assert.Null(app.Rotation.NextChange);
+        Assert.Equal(2, app.Desktop.Applied.Count);
+
+        await app.Rotation.ResumeAsync();
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    [Fact]
+    public async Task PausingDuringASlowDownload_LeavesTheDesktopAlone()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.Store.State.Upcoming.Clear();
+        app.Internet.Hold = new TaskCompletionSource().Task;
+
+        var next = app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Rotation.IsBusy);
+        await app.Rotation.PauseAsync();
+        await next;
+        Assert.Single(app.Desktop.Applied);
+        Assert.Equal(PauseReason.User, app.Rotation.Pause);
+    }
+
+    [Fact]
+    public async Task SleepingThroughManyChanges_ChangesOnceOnWaking()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+
+        // The app was closed, as timers don't run while Windows sleeps either.
+        app.Rotation.Dispose();
+        app.Clock.Advance(TimeSpan.FromHours(3));
+        await app.LaunchAsync();
+        await app.PassAsync(TimeSpan.FromMilliseconds(1));
+        await app.Rotation.WakeAsync();
+        await app.Rotation.Filling;
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.InRange(app.Rotation.NextChange!.Value - app.Clock.GetUtcNow(), HalfHour - TimeSpan.FromSeconds(1), HalfHour);
+    }
+
+    [Fact]
+    public async Task Offline_UsesTheTwoReadyPhotos_ThenKeepsTheDesktopAndRetries()
+    {
+        var source = new FakeSource("a", 40, Space);
+        await using var app = new TestApp(source);
+        await app.LaunchAndStartAsync();
+        app.Internet.IsDown = true;
+
+        await app.PassAsync(HalfHour);
+        await app.PassAsync(HalfHour);
+        Assert.Equal(3, app.Desktop.Applied.Count);
+
+        foreach (var minutes in new[] { 5, 15, 30, 30 })
+        {
+            await app.PassAsync(app.Rotation.NextChange!.Value - app.Clock.GetUtcNow());
+            Assert.NotNull(app.Rotation.Problem);
+            Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(minutes), app.Rotation.NextChange);
+        }
+
+        Assert.Equal(3, app.Desktop.Applied.Count);
+        app.Internet.IsDown = false;
+        await app.Rotation.ReconnectedAsync();
+        await app.PassAsync(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(4, app.Desktop.Applied.Count);
+        Assert.Null(app.Rotation.Problem);
+    }
+
+    [Fact]
+    public async Task TurningACategoryOff_DropsItsWaitingPhotosAndKeepsTheCurrentOne()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
+        app.Settings.Categories = [Space];
+        await app.LaunchAndStartAsync();
+        var current = app.CurrentId;
+
+        await app.Rotation.SetMixAsync(s => s.Categories = [Water]);
+        await app.Rotation.Filling;
+        Assert.Equal(current, app.CurrentId);
+        Assert.Equal(2, app.Store.State.Upcoming.Count);
+        Assert.All(app.Store.State.Upcoming, p => Assert.Equal(Water, p.Category));
+    }
+
+    [Fact]
+    public async Task TurningACategoryOffWhileItDownloads_NeverShowsIt()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
+        app.Settings.Categories = [Space];
+        await app.LaunchAndStartAsync();
+        await app.Rotation.PauseAsync();
+        app.Store.State.Upcoming.Clear();
+        var release = new TaskCompletionSource();
+        app.Internet.Hold = release.Task;
+
+        var next = app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Rotation.IsBusy);
+        var change = app.Rotation.SetMixAsync(s => s.Categories = [Water]);
+        release.SetResult();
+        await Task.WhenAll(next, change);
+        Assert.Equal(Water, app.Rotation.Current!.Category);
+    }
+
+    [Fact]
+    public async Task APreviewFromACategoryThatIsTurnedOff_IsReplaced()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
+        await app.LaunchAsync();
+        await app.Rotation.SetMixAsync(s => s.Categories = [Water]);
+        Assert.Equal(Water, app.Rotation.Current!.Category);
+        Assert.Empty(app.Desktop.Applied);
+    }
+
+    [Fact]
+    public async Task ChangingTheBackgroundInWindows_Pauses_SurvivesARestart_AndIsKeptOnResume()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.Rotation.DesktopChangedAsync();
+        Assert.Equal(PauseReason.None, app.Rotation.Pause);
+
+        app.Desktop.Path = @"C:\Users\me\Pictures\dog.jpg";
+        await app.Rotation.DesktopChangedAsync();
+        Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
+        await app.LaunchAsync();
+        await app.PassAsync(TimeSpan.FromHours(2));
+        Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
+        Assert.Single(app.Desktop.Applied);
+
+        await app.Rotation.ResumeAsync();
+        await app.Rotation.DesktopChangedAsync();
+        Assert.Equal(PauseReason.None, app.Rotation.Pause);
+        Assert.Equal(@"C:\Users\me\Pictures\dog.jpg", app.Desktop.Path);
+        await app.PassAsync(HalfHour);
+        Assert.Equal(2, app.Desktop.Applied.Count);
+    }
+
+    [Fact]
+    public async Task ABackgroundChangedWithoutNotice_IsFoundBeforeTheNextChange()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.Desktop.Path = "";
+        await app.PassAsync(HalfHour);
+        Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
+        Assert.Single(app.Desktop.Applied);
+    }
+
+    [Fact]
+    public async Task WhenWindowsRefusesAPhoto_TheOldOneStaysAndTheReasonIsShown()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        var current = app.CurrentId;
+        app.Desktop.Failure = new UnauthorizedAccessException("policy");
+
+        await app.PassAsync(HalfHour);
+        Assert.Equal(current, app.CurrentId);
+        Assert.NotNull(app.Rotation.Problem);
+        app.Desktop.Failure = null;
+        await app.PassAsync(HalfHour);
+        Assert.NotEqual(current, app.CurrentId);
+        Assert.Null(app.Rotation.Problem);
+    }
+
+    [Fact]
+    public async Task ChangingTheInterval_StartsANewCountdown()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.PassAsync(TimeSpan.FromMinutes(10));
+        await app.Rotation.SetIntervalAsync(60);
+        Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(1), app.Rotation.NextChange);
+        Assert.Single(app.Desktop.Applied);
+    }
+
+    [Fact]
+    public async Task PhotosDoNotRepeat_UntilAllWereShown_ThenTheOldestComesFirst()
+    {
+        await using var app = new TestApp(new FakeSource("a", 8, Water));
+        app.Settings.Categories = [Water];
+        await app.LaunchAndStartAsync();
+        List<string> shown = [app.CurrentId!];
+        for (var i = 0; i < 15; i++)
+        {
+            await app.Rotation.NextAsync();
+            await app.Rotation.Filling;
+            shown.Add(app.CurrentId!);
+        }
+
+        Assert.Equal(8, shown.Take(8).Distinct().Count());
+        Assert.Equal(shown.Take(8), shown.Skip(8));
+    }
+}

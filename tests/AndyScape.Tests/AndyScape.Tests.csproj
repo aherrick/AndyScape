@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <!-- xUnit.net v3 test projects are small executables, run by Microsoft.Testing.Platform (see global.json). -->
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.1.0" />
+    <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.4" />
+  </ItemGroup>
+
+  <!-- Everything but the windows, tray and updates, compiled in directly: the app is one project, and tests of it need no WinUI. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\AndyScape\Models\**;..\..\src\AndyScape\Providers\**;..\..\src\AndyScape\Services\**" Exclude="..\..\src\AndyScape\Services\TrayService.cs;..\..\src\AndyScape\Services\Updates.cs" LinkBase="App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

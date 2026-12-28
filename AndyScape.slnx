@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AndyScape/AndyScape.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AndyScape.Tests/AndyScape.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,29 @@
+namespace AndyScape.Models;
+
+public enum PauseReason
+{
+    None,
+    User,
+
+    /// <summary>The background was changed outside AndyScape, so that choice stays until the user resumes.</summary>
+    DesktopChanged,
+}
+
+/// <summary>Where the rotation stands. Saved after every change, so a restart carries on from here.</summary>
+public sealed class RotationState
+{
+    /// <summary>False until the user first starts it. Until then photos are only previewed and the desktop is left alone.</summary>
+    public bool Started { get; set; }
+
+    public PauseReason Pause { get; set; }
+
+    public DateTimeOffset? NextChangeUtc { get; set; }
+
+    public Photo? Current { get; set; }
+
+    /// <summary>Photos already on disk, next first.</summary>
+    public List<Photo> Upcoming { get; set; } = [];
+
+    /// <summary>What Windows last reported as the background after a change of ours, or when the user resumed.</summary>
+    public IReadOnlyList<string> Baseline { get; set; } = [];
+}

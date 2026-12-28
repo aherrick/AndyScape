@@ -1,0 +1,51 @@
+name: Release
+
+# Run it by hand: Actions > Release > Run workflow. Each run is a new version, 1.0.<run number>, and its installers go to
+# a GitHub release, where installed copies find their updates.
+on: workflow_dispatch
+
+permissions:
+  contents: write # to create the release
+
+env:
+  VERSION: 1.0.${{ github.run_number }} # change 1.0 by hand for a bigger release
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Test
+        run: dotnet test --project tests/AndyScape.Tests --configuration Release
+
+      # The newest vpk, previews included. AndyScape.csproj takes the newest Velopack the same way, so they match.
+      - name: Install vpk
+        run: dotnet tool install --global vpk --prerelease
+
+      # vpk reads its fixed settings from these VPK_ variables, so the command only names what changes. The app installs
+      # in a folder named after its ID, which can't be AndyScape, as that's where the settings and photos are.
+      - name: Pack the installers
+        env:
+          VPK_PACK_ID: AndyScape.Desktop
+          VPK_PACK_TITLE: AndyScape
+          VPK_PACK_AUTHORS: Andrew Herrick
+          VPK_MAIN_EXE: AndyScape.exe
+          VPK_ICON: src/AndyScape/Assets/andyscape.ico
+          VPK_NO_PORTABLE: true
+          VPK_SHORTCUTS: StartMenuRoot
+          VPK_OUTPUT_DIR: releases
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true # stop at the first command that fails
+          foreach ($runtime in 'win-x64', 'win-arm64') {
+            dotnet publish src/AndyScape --configuration Release --runtime $runtime --self-contained -p:Version=$env:VERSION --output publish/$runtime
+            vpk pack --packVersion $env:VERSION --packDir publish/$runtime --runtime $runtime --channel $runtime
+          }
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create v$env:VERSION (Get-ChildItem releases).FullName --target $env:GITHUB_SHA --generate-notes

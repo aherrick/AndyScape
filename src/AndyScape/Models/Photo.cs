@@ -1,0 +1,62 @@
+using System.Text.Json.Serialization;
+
+namespace AndyScape.Models;
+
+public enum PhotoCategory
+{
+    Space,
+    Mountains,
+    Water,
+    Cities,
+    Nature,
+    Tropical,
+    Earth,
+    NightSky,
+}
+
+/// <summary>One photo, whichever source it came from. Its details are stored with it, so showing them needs no request.</summary>
+public sealed record Photo
+{
+    /// <summary>The source and its own ID, such as "nasa:carina_nebula". History uses it to avoid repeats.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Whose it is, such as "NASA".</summary>
+    public required string Source { get; init; }
+
+    /// <summary>Which of the sources offered it.</summary>
+    public string? SourceId { get; init; }
+
+    /// <summary>Null for the user's own photos.</summary>
+    public PhotoCategory? Category { get; init; }
+
+    public required string Title { get; init; }
+
+    public string? Description { get; init; }
+
+    public string? Location { get; init; }
+
+    /// <summary>Who made it, in the source's own words. Some sources say so only inside the file, so this can be null until then.</summary>
+    public string? Credit { get; init; }
+
+    public string? License { get; init; }
+
+    public string? LicenseUrl { get; init; }
+
+    /// <summary>The page about the photo, for people.</summary>
+    public string? PageUrl { get; init; }
+
+    public string? ImageUrl { get; init; }
+
+    /// <summary>Where the photo is when there's nothing at <see cref="ImageUrl"/>.</summary>
+    public string? OtherImageUrl { get; init; }
+
+    public int Width { get; init; }
+
+    public int Height { get; init; }
+
+    /// <summary>The file on disk: a download in the cache, or the user's own original, which is never changed.</summary>
+    public string? FilePath { get; init; }
+
+    [JsonIgnore]
+    public bool IsOwn => Category is null;
+}
