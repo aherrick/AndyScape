@@ -146,6 +146,22 @@ public class RotationTests
         Assert.InRange(app.Rotation.NextChange!.Value - app.Clock.GetUtcNow(), HalfHour - TimeSpan.FromSeconds(1), HalfHour);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AClockThatWasFarAhead_KeepsNoPhotoForLongerThanTheInterval(bool restarts)
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Clock.Advance(TimeSpan.FromDays(1000));
+        await app.LaunchAndStartAsync();
+
+        app.Clock.AdjustTime(app.Clock.GetUtcNow() - TimeSpan.FromDays(1000));
+        await (restarts ? app.LaunchAsync() : app.Rotation.WakeAsync());
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+        await app.PassAsync(HalfHour);
+        Assert.Equal(2, app.Desktop.Applied.Count);
+    }
+
     [Fact]
     public async Task Offline_UsesTheTwoReadyPhotos_ThenKeepsTheDesktopAndRetries()
     {
@@ -233,23 +249,97 @@ public class RotationTests
         Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
         Assert.Single(app.Desktop.Applied);
 
+        // They change their mind, and the window shows that.
+        var tells = 0;
+        app.Rotation.Changed += () => tells++;
+        app.Desktop.Path = @"C:\Users\me\Pictures\cat.jpg";
+        await app.Rotation.DesktopChangedAsync();
+        Assert.Equal(1, tells);
+        Assert.Equal(app.Desktop.Path, app.Rotation.DesktopPath);
+
         await app.Rotation.ResumeAsync();
         await app.Rotation.DesktopChangedAsync();
         Assert.Equal(PauseReason.None, app.Rotation.Pause);
-        Assert.Equal(@"C:\Users\me\Pictures\dog.jpg", app.Desktop.Path);
+        Assert.Equal(@"C:\Users\me\Pictures\cat.jpg", app.Desktop.Path);
         await app.PassAsync(HalfHour);
         Assert.Equal(2, app.Desktop.Applied.Count);
     }
 
-    [Fact]
-    public async Task ABackgroundChangedWithoutNotice_IsFoundBeforeTheNextChange()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABackgroundChangedWithoutNotice_IsFoundBeforeTheNextChange_AndAtStartup(bool restarts)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         await app.LaunchAndStartAsync();
         app.Desktop.Path = "";
-        await app.PassAsync(HalfHour);
+        await (restarts ? app.LaunchAsync() : app.PassAsync(HalfHour));
         Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
         Assert.Single(app.Desktop.Applied);
+    }
+
+    [Fact]
+    public async Task AnotherVirtualDesktop_GetsTheCurrentPhotoOnceItIsInFront()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Desktop.SwitchTo(1);
+        app.Desktop.SwitchTo(0);
+        await app.LaunchAndStartAsync();
+
+        // Back and forth, with a change on each.
+        foreach (var desktop in new[] { 1, 0, 1 })
+        {
+            app.Desktop.SwitchTo(desktop);
+            Assert.NotEqual(app.Rotation.Current!.FilePath, app.Desktop.Path);
+            await app.Rotation.DesktopChangedAsync();
+            Assert.Equal(PauseReason.None, app.Rotation.Pause);
+            Assert.Equal(app.Rotation.Current!.FilePath, app.Desktop.Path);
+            await app.PassAsync(HalfHour);
+        }
+
+        // A background the user chooses on one of them still counts as theirs.
+        app.Desktop.Path = @"C:\Users\me\Pictures\dog.jpg";
+        await app.Rotation.DesktopChangedAsync();
+        Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
+    }
+
+    [Fact]
+    public async Task AfterResuming_TheUsersBackgroundStays_WhileTheyVisitOtherVirtualDesktops()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.Desktop.SwitchTo(1);
+        await app.PassAsync(HalfHour);
+        app.Desktop.Path = @"C:\Users\me\Pictures\dog.jpg";
+        await app.Rotation.DesktopChangedAsync();
+        await app.Rotation.ResumeAsync();
+
+        foreach (var desktop in new[] { 0, 1 })
+        {
+            app.Desktop.SwitchTo(desktop);
+            await app.Rotation.DesktopChangedAsync();
+            Assert.Equal(PauseReason.None, app.Rotation.Pause);
+        }
+
+        Assert.Equal(@"C:\Users\me\Pictures\dog.jpg", app.Desktop.Path);
+        await app.PassAsync(HalfHour);
+        Assert.Equal(app.Rotation.Current!.FilePath, app.Desktop.Path);
+    }
+
+    [Fact]
+    public async Task APhotoOnAnotherVirtualDesktop_IsNotDeleted()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        var left = app.Rotation.Current!.FilePath!;
+        app.Desktop.SwitchTo(1);
+        for (var i = 0; i < 15; i++)
+        {
+            await app.PassAsync(HalfHour);
+        }
+
+        Assert.True(File.Exists(left));
+        Assert.Equal(10, Directory.GetFiles(app.Images).Length);
     }
 
     [Fact]

@@ -20,6 +20,7 @@ public partial class App : Application
     private readonly bool _dryRun;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private RotationService? _rotation;
+    private IWallpaperService? _wallpaper;
     private LocalPhotos? _own;
     private SourceLists? _sources;
     private SourceChecker? _checker;
@@ -51,11 +52,12 @@ public partial class App : Application
         var picker = new PhotoPicker(store.Settings, _sources, _own);
         var cache = new ImageCacheService(http, Path.Combine(folder, "Cache", "Images"));
         _checker = new SourceChecker(_sources, cache);
-        _rotation = new RotationService(store, picker, cache, _own, _dryRun ? new DryRunWallpaper() : new WallpaperService(), TimeProvider.System);
+        _wallpaper = _dryRun ? new DryRunWallpaper() : new WallpaperService();
+        _rotation = new RotationService(store, picker, cache, _own, _wallpaper, TimeProvider.System);
 
         _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, ToggleFlyout, ShowWindow, Quit);
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _dispatcher.TryEnqueue(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
-        SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+        _wallpaper.Changed += OnDesktopChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
         SystemEvents.TimeChanged += OnTimeChanged;
@@ -89,7 +91,7 @@ public partial class App : Application
 
     private void Quit()
     {
-        SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
+        _wallpaper?.Changed -= OnDesktopChanged;
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         SystemEvents.SessionSwitch -= OnSessionSwitch;
         SystemEvents.TimeChanged -= OnTimeChanged;
@@ -100,13 +102,7 @@ public partial class App : Application
         Exit();
     }
 
-    private void OnPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
-    {
-        if (e.Category == UserPreferenceCategory.Desktop)
-        {
-            Work.Run(_rotation!.DesktopChangedAsync);
-        }
-    }
+    private void OnDesktopChanged() => Work.Run(_rotation!.DesktopChangedAsync);
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {

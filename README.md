@@ -49,13 +49,13 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
-- Every display gets the same photo. How it fits the display is up to **Windows background settings**. The lock screen isn't touched.
+- Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**. The lock screen isn't touched.
 
 ## Your data
 
 Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub when you check for updates. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
 
-Updating or uninstalling the app leaves that folder alone, so to remove everything, uninstall the app and delete it.
+Updating or uninstalling the app leaves that folder alone. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
 
 ## Build and release
 

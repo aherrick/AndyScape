@@ -76,9 +76,9 @@ public sealed class ImageCacheService
     }
 
     /// <summary>Deletes the oldest downloads beyond the ten newest. Only this folder is touched, and never a photo in use.</summary>
-    public void Clean(IEnumerable<Photo> inUse)
+    public void Clean(IEnumerable<string?> inUse)
     {
-        var keep = inUse.Select(p => p.FilePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var keep = inUse.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var files = new DirectoryInfo(_folder).GetFiles("*.jpg");
         foreach (var file in files.Where(f => !keep.Contains(f.FullName)).OrderBy(f => f.LastWriteTimeUtc).Take(files.Length - MaxFiles))
         {

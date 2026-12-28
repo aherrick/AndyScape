@@ -89,6 +89,7 @@ public sealed class RotationService : IDisposable
             return;
         }
 
+        await DesktopChangedAsync();
         SetTimer();
         Fill();
     }
@@ -138,6 +139,7 @@ public sealed class RotationService : IDisposable
         await UpdateAsync(() =>
         {
             State.Baseline = _wallpaper.GetPaths() ?? State.Baseline;
+            State.AllDesktops = _wallpaper.GetAllPaths();
             State.Pause = PauseReason.None;
             Problem = null;
             Schedule(Interval);
@@ -193,8 +195,45 @@ public sealed class RotationService : IDisposable
         return Task.CompletedTask;
     }
 
-    /// <summary>Windows says the background may have changed. If someone else changed it, their choice stays.</summary>
-    public Task DesktopChangedAsync() => IsRotating ? UpdateAsync(() => PauseIfDesktopChanged()) : Task.CompletedTask;
+    /// <summary>
+    /// Windows says the background may have changed. If someone chose another one, theirs stays. If it's another virtual
+    /// desktop that came to the front, the current photo goes there too.
+    /// </summary>
+    public async Task DesktopChangedAsync()
+    {
+        if (!IsRotating)
+        {
+            if (State.Pause == PauseReason.DesktopChanged)
+            {
+                // Someone's own background is what's shown, and it may be another one now.
+                Changed?.Invoke();
+            }
+
+            return;
+        }
+
+        await _changing.WaitAsync();
+        try
+        {
+            if (!PauseIfDesktopChanged())
+            {
+                if (!IsBehind())
+                {
+                    return;
+                }
+
+                await ApplyAsync(State.Current!);
+            }
+
+            _store.SaveState();
+        }
+        finally
+        {
+            _changing.Release();
+        }
+
+        Changed?.Invoke();
+    }
 
     public void Dispose()
     {
@@ -250,6 +289,7 @@ public sealed class RotationService : IDisposable
             _store.History.RemoveRange(0, Math.Max(0, _store.History.Count - HistoryLength));
             _store.SaveHistory();
             Schedule(Interval);
+            Fill();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -264,8 +304,6 @@ public sealed class RotationService : IDisposable
             _changing.Release();
             Changed?.Invoke();
         }
-
-        Fill();
     }
 
     private async Task FollowMixAsync()
@@ -414,7 +452,8 @@ public sealed class RotationService : IDisposable
             }
         }
 
-        _cache.Clean(InUse);
+        // A virtual desktop whose photo is gone would turn black the next time Windows starts.
+        _cache.Clean([.. InUse.Select(p => p.FilePath), .. State.Baseline, .. State.AllDesktops]);
     }
 
     private async Task StopWorkAsync()
@@ -430,6 +469,7 @@ public sealed class RotationService : IDisposable
         {
             await Task.Run(() => _wallpaper.Apply(photo.FilePath!));
             State.Baseline = _wallpaper.GetPaths() ?? [];
+            State.AllDesktops = _wallpaper.GetAllPaths();
             Problem = null;
             return true;
         }
@@ -456,7 +496,7 @@ public sealed class RotationService : IDisposable
 
     private bool PauseIfDesktopChanged()
     {
-        if (!IsRotating || _wallpaper.GetPaths() is not { } paths || paths.All(IsOurs))
+        if (FindNew() is not [_, ..] paths || paths.Any(IsOnAnotherDesktop))
         {
             return false;
         }
@@ -466,9 +506,22 @@ public sealed class RotationService : IDisposable
         State.NextChangeUtc = null;
         SetTimer();
         return true;
-
-        bool IsOurs(string path) => path.Equals(State.Current?.FilePath, StringComparison.OrdinalIgnoreCase) || State.Baseline.Contains(path, StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// The virtual desktop in front still has an earlier background. After a resume that's fine until the next change, since
+    /// the user's own choice is being kept.
+    /// </summary>
+    private bool IsBehind() => State.Baseline.Any(p => IsSame(p, State.Current?.FilePath)) && FindNew().Any(IsOnAnotherDesktop);
+
+    /// <summary>What's on the desktop now but wasn't after our last change.</summary>
+    private string[] FindNew() =>
+        IsRotating && _wallpaper.GetPaths() is { } paths ? [.. paths.Where(p => !IsSame(p, State.Current?.FilePath) && !State.Baseline.Any(b => IsSame(b, p)))] : [];
+
+    /// <summary>It was on some virtual desktop all along, so nobody chose it just now. That desktop came to the front.</summary>
+    private bool IsOnAnotherDesktop(string path) => State.AllDesktops.Any(p => IsSame(p, path));
+
+    private static bool IsSame(string path, string? other) => path.Equals(other, StringComparison.OrdinalIgnoreCase);
 
     private void Schedule(TimeSpan wait)
     {
@@ -482,8 +535,15 @@ public sealed class RotationService : IDisposable
         _timer = null;
         if (IsRotating && State.NextChangeUtc is { } next)
         {
-            var wait = next - _clock.GetUtcNow();
-            _timer = _clock.CreateTimer(_ => _ = ChangeAsync(scheduled: true), null, wait > TimeSpan.Zero ? wait : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            var now = _clock.GetUtcNow();
+            var longest = Interval > Retries[^1] ? Interval : Retries[^1];
+            if (next - now > longest)
+            {
+                // The clock was set back in the meantime, perhaps by years.
+                State.NextChangeUtc = next = now + longest;
+            }
+
+            _timer = _clock.CreateTimer(_ => _ = ChangeAsync(scheduled: true), null, next > now ? next - now : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 

@@ -7,14 +7,18 @@ namespace AndyScape.Tests;
 public class DesktopTests
 {
     [Fact]
-    public async Task APhoto_BecomesTheBackground()
+    public async Task APhoto_BecomesTheBackground_AndWindowsSaysSo()
     {
         SkipOnYourComputer();
         var file = Path.Combine(Path.GetTempPath(), "AndyScape-test.jpg");
         await File.WriteAllBytesAsync(file, await Jpeg.WallpaperAsync(), TestContext.Current.CancellationToken);
         var desktop = new WallpaperService();
+        var told = new TaskCompletionSource();
+        desktop.Changed += () => told.TrySetResult();
         desktop.Apply(file);
         Assert.Equal([file], desktop.GetPaths());
+        Assert.Equal([file], desktop.GetAllPaths());
+        await told.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]

@@ -26,4 +26,7 @@ public sealed class RotationState
 
     /// <summary>What Windows last reported as the background after a change of ours, or when the user resumed.</summary>
     public IReadOnlyList<string> Baseline { get; set; } = [];
+
+    /// <summary>What all the virtual desktops had at that time.</summary>
+    public IReadOnlyList<string> AllDesktops { get; set; } = [];
 }

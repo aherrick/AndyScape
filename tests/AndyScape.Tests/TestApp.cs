@@ -188,14 +188,43 @@ internal sealed class FakeInternet : HttpMessageHandler
 
 internal sealed class FakeDesktop : IWallpaperService
 {
-    public string Path { get; set; } = @"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
+    // One for each virtual desktop.
+    private readonly List<string> _paths = [@"C:\Windows\Web\Wallpaper\Windows\img0.jpg"];
+    private int _front;
+
+    /// <summary>What's on the virtual desktop in front.</summary>
+    public string Path
+    {
+        get => _paths[_front];
+        set => _paths[_front] = value;
+    }
 
     /// <summary>Every photo AndyScape put on the desktop, in order.</summary>
     public List<string> Applied { get; } = [];
 
     public Exception? Failure { get; set; }
 
+    // The app passes this on to the rotation. Tests tell the rotation themselves.
+    public event Action? Changed
+    {
+        add { }
+        remove { }
+    }
+
     public IReadOnlyList<string> GetPaths() => [Path];
+
+    public IReadOnlyList<string> GetAllPaths() => [.. _paths];
+
+    /// <summary>Brings another virtual desktop to the front. A new one starts with a copy of the background.</summary>
+    public void SwitchTo(int desktop)
+    {
+        while (_paths.Count <= desktop)
+        {
+            _paths.Add(Path);
+        }
+
+        _front = desktop;
+    }
 
     public void Apply(string path)
     {

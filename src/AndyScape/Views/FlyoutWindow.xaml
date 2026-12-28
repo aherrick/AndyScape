@@ -8,7 +8,7 @@
     </Window.SystemBackdrop>
 
     <!-- The scroller lets the panel take the height it needs. The window then follows the panel. -->
-    <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Hidden">
+    <ScrollViewer x:Name="Scroller" KeyboardAcceleratorPlacementMode="Hidden" VerticalScrollBarVisibility="Hidden">
         <ScrollViewer.KeyboardAccelerators>
             <KeyboardAccelerator Key="Escape" Invoked="OnEscape" />
         </ScrollViewer.KeyboardAccelerators>

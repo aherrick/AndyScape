@@ -1,20 +1,46 @@
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
+using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace AndyScape.Services;
 
+/// <summary>The desktop background. With several virtual desktops it's the one in front, as each has a background of its own.</summary>
 public interface IWallpaperService
 {
+    /// <summary>
+    /// Raised when the background may have changed, whoever did it, also by switching virtual desktops. Can come from any
+    /// thread.
+    /// </summary>
+    event Action? Changed;
+
     /// <summary>The background picture on each display, "" for none. Null when Windows can't say right now.</summary>
     IReadOnlyList<string>? GetPaths();
+
+    /// <summary>The background picture of every virtual desktop, in front or not.</summary>
+    IReadOnlyList<string> GetAllPaths();
 
     /// <summary>Shows a photo on every display. The user's own choice of fit is left alone.</summary>
     void Apply(string path);
 }
 
-/// <summary>The Windows desktop background. Blocks while Windows works, so call it off the UI thread.</summary>
+/// <summary>The real one. Blocks while Windows works, so call it off the UI thread.</summary>
 public sealed partial class WallpaperService : IWallpaperService
 {
+    private const string Desktops = @"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
+
+    // Windows sends no message when the background changes, but writes each change down here.
+    private readonly RegistryKey? _notes = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
+    private readonly AutoResetEvent _noted = new(false);
+
+    public WallpaperService()
+    {
+        ThreadPool.RegisterWaitForSingleObject(_noted, (_, _) => Report(), null, Timeout.Infinite, executeOnlyOnce: false);
+        Watch();
+    }
+
+    public event Action? Changed;
+
     public IReadOnlyList<string>? GetPaths()
     {
         try
@@ -40,7 +66,38 @@ public sealed partial class WallpaperService : IWallpaperService
         }
     }
 
-    public void Apply(string path) => Create().SetWallpaper(null, path);
+    public IReadOnlyList<string> GetAllPaths()
+    {
+        using var desktops = Registry.CurrentUser.OpenSubKey(Desktops);
+        return [.. (desktops?.GetSubKeyNames() ?? []).Select(id => Registry.GetValue($@"{desktops!.Name}\{id}", "Wallpaper", null)).OfType<string>()];
+    }
+
+    public void Apply(string path)
+    {
+        Create().SetWallpaper(null, path);
+
+        // Windows needs a moment, and reports the old picture until then.
+        for (var tries = 0; tries < 100 && GetPaths()?.Contains(path, StringComparer.OrdinalIgnoreCase) == false; tries++)
+        {
+            Thread.Sleep(50);
+        }
+    }
+
+    private void Report()
+    {
+        Watch();
+        Changed?.Invoke();
+    }
+
+    // Windows tells once, so it's asked again after every change.
+    private void Watch()
+    {
+        const uint valueSet = 0x4, fromAnyThread = 0x10000000;
+        if (_notes is not null && RegNotifyChangeKeyValue(_notes.Handle, false, valueSet | fromAnyThread, _noted.SafeWaitHandle, true) is not 0 and var error)
+        {
+            Log.Write($"The background can't be watched: error {error}");
+        }
+    }
 
     private static IDesktopWallpaper Create()
     {
@@ -48,6 +105,9 @@ public sealed partial class WallpaperService : IWallpaperService
         Marshal.ThrowExceptionForHR(CoCreateInstance(new Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD"), 0, localServerOrInProcess, typeof(IDesktopWallpaper).GUID, out var desktop));
         return desktop;
     }
+
+    [LibraryImport("advapi32.dll")]
+    private static partial int RegNotifyChangeKeyValue(SafeRegistryHandle key, [MarshalAs(UnmanagedType.Bool)] bool subkeys, uint what, SafeWaitHandle changed, [MarshalAs(UnmanagedType.Bool)] bool returnAtOnce);
 
     [LibraryImport("ole32.dll")]
     private static partial int CoCreateInstance(in Guid clsid, nint outer, uint context, in Guid iid, out IDesktopWallpaper instance);
@@ -83,11 +143,16 @@ public sealed class DryRunWallpaper : IWallpaperService
 {
     private string? _path;
 
+    public event Action? Changed;
+
     public IReadOnlyList<string>? GetPaths() => _path is null ? null : [_path];
+
+    public IReadOnlyList<string> GetAllPaths() => GetPaths() ?? [];
 
     public void Apply(string path)
     {
         _path = path;
         Log.Write($"Dry run: the desktop would now show {path}");
+        Changed?.Invoke();
     }
 }
