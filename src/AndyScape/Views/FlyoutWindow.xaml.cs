@@ -54,7 +54,8 @@ public sealed partial class FlyoutWindow : Window
 
     public void Hide()
     {
-        if (AppWindow.IsVisible)
+        // Null once the app is exiting.
+        if (AppWindow?.IsVisible == true)
         {
             _hiddenAt = Environment.TickCount64;
             AppWindow.Hide();

@@ -22,7 +22,7 @@ public sealed partial class TrayMenu : Window
     {
         _menu = menu;
         _menu.ShouldConstrainToRootBounds = false;
-        _menu.Closed += (_, _) => AppWindow.Hide();
+        _menu.Closed += (_, _) => AppWindow?.Hide(); // null once the app is exiting
         Content = _pixel;
         AppWindow.SetPresenter(OverlappedPresenter.CreateForContextMenu());
         AppWindow.IsShownInSwitchers = false;
