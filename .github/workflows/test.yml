@@ -19,18 +19,15 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - run: dotnet test --project tests/AndyScape.Tests --configuration Release
-      - run: dotnet publish src/AndyScape --configuration Release --self-contained --output publish
+      - run: dotnet test --project tests/AndyScape.Tests
+      - run: dotnet publish src/AndyScape --self-contained --output publish
 
-      # The tests do without the window, so see whether it opens, in the app as it's released. A dry run leaves the desktop
-      # alone.
-      - name: Start the app
-        run: |
+      # The tests do without the window, so see whether the app opens one. A dry run leaves the desktop alone.
+      - run: |
           $app = Start-Process publish/AndyScape.exe --dry-run -PassThru
-          Start-Sleep -Seconds 20
-          Get-Content "$env:TEMP/AndyScape-dry-run/log.txt" -ErrorAction Ignore
+          Start-Sleep 20
           $app.Refresh()
-          if ($app.HasExited -or $app.MainWindowTitle -ne 'AndyScape') { throw 'AndyScape did not open its window.' }
+          if ($app.MainWindowTitle -ne 'AndyScape') { Get-Content $env:TEMP/AndyScape-dry-run/log.txt; throw 'No window.' }
 
   # Looks for keys in every commit, not only in the newest files, as whatever was pushed once stays readable.
   secrets:
