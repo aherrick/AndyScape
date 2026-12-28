@@ -20,12 +20,13 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - run: dotnet test --project tests/AndyScape.Tests --configuration Release
-      - run: dotnet build src/AndyScape --configuration Release
+      - run: dotnet publish src/AndyScape --configuration Release --self-contained --output publish
 
-      # The tests do without the window, so see whether it opens. A dry run leaves the desktop alone.
+      # The tests do without the window, so see whether it opens, in the app as it's released. A dry run leaves the desktop
+      # alone.
       - name: Start the app
         run: |
-          $app = Start-Process (Get-ChildItem src/AndyScape/bin/Release -Recurse -Filter AndyScape.exe).FullName --dry-run -PassThru
+          $app = Start-Process publish/AndyScape.exe --dry-run -PassThru
           Start-Sleep -Seconds 20
           Get-Content "$env:TEMP/AndyScape-dry-run/log.txt" -ErrorAction Ignore
           $app.Refresh()
