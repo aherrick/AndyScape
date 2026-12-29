@@ -10,9 +10,9 @@ namespace AndyScape.Services;
 public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPhotos own)
 {
     /// <summary>Whether a photo still belongs in the mix, which may have changed since it was picked.</summary>
-    public bool Suits(Photo photo) => photo.Category is { } category
+    public bool Suits(Photo photo) => !settings.Hidden.Contains(photo.Id) && (photo.Category is { } category
         ? settings.Categories.Contains(category) && (photo.SourceId is null || sources.IsOn(photo.SourceId))
-        : settings.Folders.Any(f => f.Enabled && Holds(f, photo.FilePath!));
+        : settings.Folders.Any(f => f.Enabled && Holds(f, photo.FilePath!)));
 
     /// <param name="inUse">The photo now showing and the ones waiting, in the order they appear.</param>
     /// <param name="unusable">IDs of photos already found not to work.</param>
@@ -24,7 +24,7 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
         IReadOnlyList<string> history,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var skip = inUse.Select(p => p.Id).Concat(unusable).ToHashSet();
+        var skip = inUse.Select(p => p.Id).Concat(unusable).Concat(settings.Hidden).ToHashSet();
         var shown = history.ToHashSet();
         bool IsNew(Photo photo) => !skip.Contains(photo.Id) && !shown.Contains(photo.Id);
 

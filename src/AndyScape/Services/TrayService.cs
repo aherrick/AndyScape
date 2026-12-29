@@ -155,6 +155,7 @@ public sealed partial class TrayService : IDisposable
         }
 
         yield return Item(_rotation.SourceName, _rotation.OpenSourceCommand);
+        yield return Item("Don’t show this photo again", _rotation.HideCommand, _rotation.Photo);
         yield return new PopupMenuSeparator();
         yield return Item("Start with Windows", _toggleStartup, isChecked: _startup.IsOn);
         yield return Item("Check for updates", _update);
@@ -202,8 +203,8 @@ public sealed partial class TrayService : IDisposable
         }
     }
 
-    private static PopupMenuItem Item(string text, ICommand command, bool isChecked = false) =>
-        new(text, (_, _) => command.Execute(null)) { Enabled = command.CanExecute(null), Checked = isChecked };
+    private static PopupMenuItem Item(string text, ICommand command, object? parameter = null, bool isChecked = false) =>
+        new(text, (_, _) => command.Execute(parameter)) { Enabled = command.CanExecute(parameter), Checked = isChecked };
 
     /// <summary>
     /// Menus stay light in a dark Windows unless an app asks for this. Windows has no documented way to, but many apps use

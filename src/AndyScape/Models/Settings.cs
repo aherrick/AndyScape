@@ -15,6 +15,9 @@ public sealed class Settings
 
     /// <summary>IDs of sources that are switched off.</summary>
     public IReadOnlyList<string> SourcesOff { get; set; } = [];
+
+    /// <summary>IDs of photos never to show again.</summary>
+    public IReadOnlyList<string> Hidden { get; set; } = [];
 }
 
 /// <summary>A folder of the user's own photos.</summary>

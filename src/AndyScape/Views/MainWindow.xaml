@@ -79,29 +79,43 @@
                                 TextWrapping="Wrap"
                                 ToolTipService.ToolTip="{x:Bind Rotation.Credit, Mode=OneWay}" />
                         </StackPanel>
-                        <Button
-                            Grid.Column="1"
-                            Width="35"
-                            Height="35"
-                            Padding="0"
-                            VerticalAlignment="Bottom"
-                            AutomationProperties.Name="{x:Bind Rotation.SourceName, Mode=OneWay}"
-                            Command="{x:Bind Rotation.OpenSourceCommand}"
-                            ToolTipService.ToolTip="{x:Bind Rotation.SourceName, Mode=OneWay}"
-                            Visibility="{x:Bind Rotation.HasSource, Mode=OneWay}">
-                            <Button.Resources>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="8">
+                            <StackPanel.Resources>
                                 <SolidColorBrush x:Key="ButtonBackground" Color="#99141C24" />
                                 <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#CC2A343E" />
                                 <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#CC101820" />
+                                <SolidColorBrush x:Key="ButtonBackgroundDisabled" Color="#99141C24" />
                                 <SolidColorBrush x:Key="ButtonForeground" Color="White" />
                                 <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="White" />
                                 <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#C8FFFFFF" />
+                                <SolidColorBrush x:Key="ButtonForegroundDisabled" Color="#80FFFFFF" />
                                 <SolidColorBrush x:Key="ButtonBorderBrush" Color="#40FFFFFF" />
                                 <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#60FFFFFF" />
                                 <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#40FFFFFF" />
-                            </Button.Resources>
-                            <FontIcon FontSize="15" Glyph="&#xE8A7;" />
-                        </Button>
+                                <SolidColorBrush x:Key="ButtonBorderBrushDisabled" Color="#40FFFFFF" />
+                            </StackPanel.Resources>
+                            <Button
+                                Width="35"
+                                Height="35"
+                                Padding="0"
+                                AutomationProperties.Name="Don’t show this photo again"
+                                Command="{x:Bind Rotation.HideCommand}"
+                                CommandParameter="{x:Bind Rotation.Photo, Mode=OneWay}"
+                                ToolTipService.ToolTip="Don’t show this photo again"
+                                Visibility="{x:Bind Rotation.HasPhoto, Mode=OneWay}">
+                                <FontIcon FontSize="15" Glyph="&#xED1A;" />
+                            </Button>
+                            <Button
+                                Width="35"
+                                Height="35"
+                                Padding="0"
+                                AutomationProperties.Name="{x:Bind Rotation.SourceName, Mode=OneWay}"
+                                Command="{x:Bind Rotation.OpenSourceCommand}"
+                                ToolTipService.ToolTip="{x:Bind Rotation.SourceName, Mode=OneWay}"
+                                Visibility="{x:Bind Rotation.HasSource, Mode=OneWay}">
+                                <FontIcon FontSize="15" Glyph="&#xE8A7;" />
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Grid>
 

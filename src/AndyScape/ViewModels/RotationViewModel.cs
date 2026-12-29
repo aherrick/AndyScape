@@ -64,6 +64,11 @@ public sealed partial class RotationViewModel : ObservableObject
     /// <summary>The user chose another background in Windows, so that's what is shown.</summary>
     public bool IsTheirs => IsStarted && _pause == PauseReason.DesktopChanged;
 
+    /// <summary>The photo of ours that's showing, or null when it's another background.</summary>
+    public Photo? Photo => IsTheirs ? null : _photo;
+
+    public bool HasPhoto => Photo is not null;
+
     public string Title => IsTheirs ? "Rotation paused" : _photo?.Title ?? (_isBusy ? "" : "Couldn’t load a photo");
 
     /// <summary>Whom to credit, or what happened when there's no photo of ours to credit anyone for.</summary>
@@ -114,6 +119,8 @@ public sealed partial class RotationViewModel : ObservableObject
 
     private bool CanChange => !_isBusy;
 
+    private bool CanHide(Photo? photo) => photo is not null && !_isBusy;
+
     private Uri? SourcePage => Work.WebPage(_photo?.PageUrl);
 
     private Uri? LicensePage => Work.WebPage(_photo?.LicenseUrl);
@@ -157,6 +164,7 @@ public sealed partial class RotationViewModel : ObservableObject
         OnPropertyChanged(string.Empty);
         StartCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
+        HideCommand.NotifyCanExecuteChanged();
         OpenSourceCommand.NotifyCanExecuteChanged();
         if (_imageWidth > 0)
         {
@@ -182,6 +190,10 @@ public sealed partial class RotationViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(CanChange))]
     private Task NextAsync() => Work.Run(_rotation.NextAsync);
+
+    /// <param name="photo">The one the user meant, since the next may have come while a menu was open.</param>
+    [RelayCommand(CanExecute = nameof(CanHide))]
+    private Task HideAsync(Photo? photo) => photo is null ? Task.CompletedTask : _rotation.HideAsync(photo);
 
     [RelayCommand]
     private Task PauseAsync() => Work.Run(_rotation.PauseAsync);

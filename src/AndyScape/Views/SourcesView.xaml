@@ -178,6 +178,19 @@
                     <TextBlock FontSize="13" Text="Add category" />
                 </StackPanel>
             </Button>
+
+            <StackPanel
+                Margin="0,14,0,0"
+                Orientation="Horizontal"
+                Spacing="2"
+                Visibility="{x:Bind Sources.HasHidden, Mode=OneWay}">
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="{x:Bind Sources.HiddenText, Mode=OneWay}" />
+                <HyperlinkButton Command="{x:Bind Sources.ShowHiddenCommand}" Content="Show again" FontSize="13" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

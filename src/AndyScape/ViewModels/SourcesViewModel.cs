@@ -1,12 +1,14 @@
 using System.Collections.ObjectModel;
 using AndyScape.Models;
 using AndyScape.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
 
 namespace AndyScape.ViewModels;
 
 /// <summary>Every source, by category. It lasts as long as its page is open.</summary>
-public sealed class SourcesViewModel
+public sealed partial class SourcesViewModel : ObservableObject
 {
     private readonly RotationService _rotation;
     private readonly SourceLists _sources;
@@ -19,11 +21,21 @@ public sealed class SourcesViewModel
         _rotation = rotation;
         _sources = sources;
         _checker = checker;
+        Hidden = rotation.Settings.Hidden.Count;
         Groups = [.. sources.Categories.Select(Group)];
         sources.Asked += OnAsked;
     }
 
     public ObservableCollection<SourceGroup> Groups { get; }
+
+    /// <summary>How many photos the user didn't want to see again.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HiddenText), nameof(HasHidden))]
+    public partial int Hidden { get; private set; }
+
+    public string HiddenText => Hidden == 1 ? "1 photo is hidden." : $"{Hidden:N0} photos are hidden.";
+
+    public bool HasHidden => Hidden > 0;
 
     public bool IsTaken(string name) => _sources.IsTaken(name);
 
@@ -44,6 +56,13 @@ public sealed class SourcesViewModel
     {
         _sources.Asked -= OnAsked;
         _closed.Cancel();
+    }
+
+    [RelayCommand]
+    private void ShowHidden()
+    {
+        _ = _rotation.SetMixAsync(s => s.Hidden = []);
+        Hidden = 0;
     }
 
     private SourceGroup Group(string category) => new(category, _rotation, _sources, _checker, g => Groups.Remove(g), _closed.Token);

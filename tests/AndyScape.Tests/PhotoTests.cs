@@ -45,6 +45,27 @@ public class PhotoTests
     }
 
     [Fact]
+    public async Task HidingPhotosOfYourOwn_LeavesTheFilesAlone_AndSaysWhenNoneIsLeft()
+    {
+        await using var app = new TestApp();
+        var files = await AddPhotosAsync(app, "mine", "one.jpg", "two.jpg");
+        app.Settings.Categories = [];
+        app.Settings.Folders = [new PhotoFolder(Path.Combine(app.Folder, "mine"))];
+        await app.LaunchAndStartAsync();
+
+        var first = app.Rotation.Current!;
+        await app.Rotation.HideAsync(first);
+        Assert.NotEqual(first.Id, app.CurrentId);
+        await app.PassAsync(TimeSpan.FromMinutes(30));
+        Assert.NotEqual(first.Id, app.CurrentId);
+        Assert.Null(app.Rotation.Problem);
+
+        await app.Rotation.HideAsync(app.Rotation.Current!);
+        Assert.Equal(Trouble.NoPhoto, app.Rotation.Problem);
+        Assert.All(files, f => Assert.True(File.Exists(f)));
+    }
+
+    [Fact]
     public async Task NewPhotosInAFolder_AreFound_AndSubfoldersAreOptional()
     {
         await using var app = new TestApp();

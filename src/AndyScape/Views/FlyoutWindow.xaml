@@ -38,6 +38,10 @@
                                     Command="{x:Bind Rotation.OpenLicenseCommand}"
                                     Text="{x:Bind Rotation.License, Mode=OneWay}"
                                     Visibility="{x:Bind Rotation.HasLicense, Mode=OneWay}" />
+                                <MenuFlyoutItem
+                                    Command="{x:Bind Rotation.HideCommand}"
+                                    CommandParameter="{x:Bind Rotation.Photo, Mode=OneWay}"
+                                    Text="Don’t show this photo again" />
                                 <MenuFlyoutSeparator />
                                 <MenuFlyoutItem Click="OnExit" Text="Exit AndyScape" />
                             </MenuFlyout>

@@ -125,6 +125,14 @@ public sealed class RotationService : IDisposable
     /// <summary>The next photo: on the desktop once started, before that only in the preview.</summary>
     public Task NextAsync() => IsBusy ? Task.CompletedTask : ChangeAsync(scheduled: false);
 
+    /// <summary>Never shows a photo again. If it's the one showing, the next one comes right away.</summary>
+    public Task HideAsync(Photo photo)
+    {
+        Settings.Hidden = [.. Settings.Hidden.Union([photo.Id])];
+        _store.SaveSettings();
+        return IsBusy || photo.Id != State.Current?.Id ? Task.CompletedTask : Task.Run(() => ChangeAsync(scheduled: false));
+    }
+
     public async Task PauseAsync()
     {
         await StopWorkAsync();
@@ -494,7 +502,7 @@ public sealed class RotationService : IDisposable
     private void NothingToShow()
     {
         // A folder with a single photo has nothing to change to, and that's fine.
-        if (Settings.Categories.Count == 0 && _own.Any)
+        if (Settings.Categories.Count == 0 && _own.Any && State.Current is { } only && _picker.Suits(only))
         {
             Schedule(Interval);
             return;

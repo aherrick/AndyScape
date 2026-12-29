@@ -1,4 +1,5 @@
 using AndyScape.Models;
+using AndyScape.Services;
 using static AndyScape.Models.PhotoCategory;
 
 namespace AndyScape.Tests;
@@ -86,6 +87,65 @@ public class RotationTests
         await app.Rotation.NextAsync();
         Assert.Equal(2, app.Desktop.Applied.Count);
         Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    [Fact]
+    public async Task AHiddenPhoto_GoesAtOnce_AndStaysAwayUntilItIsBroughtBack()
+    {
+        await using var app = new TestApp(new FakeSource("a", 4, Space));
+        app.Store.History.Add("not the very first launch");
+        await app.LaunchAndStartAsync();
+        var hidden = app.Rotation.Current!;
+
+        await app.Rotation.HideAsync(hidden);
+        await app.Rotation.Filling;
+        Assert.NotEqual(hidden.Id, app.CurrentId);
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+
+        // The other three take turns, also after a restart.
+        await app.LaunchAsync();
+        Assert.Equal(3, (await ShowAsync(app, 9)).Distinct().Count());
+        Assert.DoesNotContain(hidden.FilePath, app.Desktop.Applied.Skip(1));
+
+        await app.Rotation.SetMixAsync(s => s.Hidden = []);
+        await app.Rotation.Filling;
+        Assert.Contains(hidden.Id, await ShowAsync(app, 9));
+    }
+
+    [Fact]
+    public async Task HidingAPhotoThatJustChanged_KeepsTheNewOne()
+    {
+        await using var app = new TestApp(new FakeSource("a", 20, Space));
+        await app.LaunchAndStartAsync();
+
+        // The menu was open when the next photo came.
+        var meant = app.Rotation.Current!;
+        await app.PassAsync(HalfHour);
+        var next = app.CurrentId;
+        await app.Rotation.HideAsync(meant);
+        Assert.Equal(next, app.CurrentId);
+        Assert.Equal([meant.Id], app.Settings.Hidden);
+    }
+
+    [Fact]
+    public async Task HidingAPhotoOffline_KeepsItUntilThereIsAnother()
+    {
+        await using var app = new TestApp(new FakeSource("a", 20, Space));
+        await app.LaunchAndStartAsync();
+        app.Internet.IsDown = true;
+        await ShowAsync(app, 2);
+
+        var hidden = app.Rotation.Current!;
+        await app.Rotation.HideAsync(hidden);
+        await app.Rotation.HideAsync(hidden);
+        Assert.Equal(hidden.Id, app.CurrentId);
+        Assert.Equal(Trouble.NoPhoto, app.Rotation.Problem);
+        Assert.Equal([hidden.Id], app.Settings.Hidden);
+
+        app.Internet.IsDown = false;
+        await app.Rotation.ReconnectedAsync();
+        await TestApp.Until(() => app.CurrentId != hidden.Id);
     }
 
     [Fact]
@@ -433,5 +493,19 @@ public class RotationTests
 
         // Having shown them all is no reason to ask again on the same day.
         Assert.Equal(1, source.Requests);
+    }
+
+    /// <summary>Clicks Next a number of times and tells which photos came.</summary>
+    private static async Task<List<string>> ShowAsync(TestApp app, int times)
+    {
+        List<string> shown = [];
+        for (var i = 0; i < times; i++)
+        {
+            await app.Rotation.NextAsync();
+            await app.Rotation.Filling;
+            shown.Add(app.CurrentId!);
+        }
+
+        return shown;
     }
 }
