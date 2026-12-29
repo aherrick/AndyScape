@@ -59,14 +59,25 @@ public sealed class SettingsService
     private void Save<T>(string name, T value)
     {
         var path = Path.Combine(Folder, name);
-        try
+        for (var triesLeft = 4; ; triesLeft--)
         {
-            File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Json));
-            File.Move(path + ".tmp", path, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Log.Write($"{name} couldn't be saved: {e.Message}");
+            try
+            {
+                File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(value, Json));
+                File.Move(path + ".tmp", path, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (triesLeft == 0)
+                {
+                    Log.Write($"{name} couldn't be saved: {e.Message}");
+                    return;
+                }
+
+                // A virus scanner or backup program may have the old file open for a moment.
+                Thread.Sleep(50);
+            }
         }
     }
 }

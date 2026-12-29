@@ -219,6 +219,19 @@ public class PhotoTests
         Assert.True(File.Exists(file + ".bad"));
     }
 
+    [Fact]
+    public async Task Settings_AreSaved_WhileSomethingElseReadsTheFile()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Store.SaveSettings();
+        var scanner = File.OpenRead(Path.Combine(app.Folder, "data", "settings.json"));
+        var scanned = Task.Delay(75, TestContext.Current.CancellationToken).ContinueWith(_ => scanner.Dispose(), TaskScheduler.Default);
+        app.Settings.IntervalMinutes = 60;
+        app.Store.SaveSettings();
+        await scanned;
+        Assert.Equal(60, new SettingsService(Path.Combine(app.Folder, "data")).Settings.IntervalMinutes);
+    }
+
     [Theory]
     [InlineData("Dülmen, Wildpark -- 2015 -- 8894-8.jpg", "Dülmen, Wildpark")]
     [InlineData("File:Mount Rainier from above Myrtle Falls 2025-08-12.jpg", "Mount Rainier from above Myrtle Falls")]
