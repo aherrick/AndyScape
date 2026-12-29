@@ -6,7 +6,7 @@ using Microsoft.UI.Dispatching;
 
 namespace AndyScape.ViewModels;
 
-/// <summary>The photo mix, the user's folders, how often to change and starting with Windows. Everything applies at once.</summary>
+/// <summary>The photo mix, the user's folders, how often to change and the switches. Everything applies at once.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private static readonly int[] Minutes = [15, 30, 60, 6 * 60, 24 * 60];
@@ -32,7 +32,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         IntervalIndex = Array.IndexOf(Minutes, rotation.Settings.IntervalMinutes);
         _isLoading = false;
         own.Changed += () => _dispatcher.TryEnqueue(DescribeFolders);
-        startup.Changed += () => _dispatcher.TryEnqueue(ReadStartup);
+        startup.Changed += () => _dispatcher.TryEnqueue(ReadSwitches);
+        rotation.Changed += () => _dispatcher.TryEnqueue(ReadSwitches);
         Refresh();
     }
 
@@ -46,19 +47,21 @@ public sealed partial class SettingsViewModel : ObservableObject
     public partial int IntervalIndex { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StartsText))]
-    public partial bool StartsWithWindows { get; set; }
+    public partial bool UsesLockScreen { get; set; }
 
-    public string StartsText => StartsWithWindows ? "On" : "Off";
+    [ObservableProperty]
+    public partial bool StartsWithWindows { get; set; }
 
     /// <summary>Why a change was turned down, until the next one.</summary>
     [ObservableProperty]
     public partial string Note { get; private set; }
 
+    public static string OnOrOff(bool isOn) => isOn ? "On" : "Off";
+
     /// <summary>Reads again what may have changed elsewhere, such as the categories on the page with the sources.</summary>
     public void Refresh()
     {
-        ReadStartup();
+        ReadSwitches();
         ReadCategories();
         DescribeFolders();
     }
@@ -83,6 +86,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    partial void OnUsesLockScreenChanged(bool value)
+    {
+        if (!_isLoading)
+        {
+            _ = UseLockScreenAsync(value);
+        }
+    }
+
     partial void OnStartsWithWindowsChanged(bool value)
     {
         if (!_isLoading)
@@ -91,7 +102,20 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    private void ReadStartup() => Quietly(() => StartsWithWindows = _startup.IsOn);
+    private async Task UseLockScreenAsync(bool on)
+    {
+        Note = "";
+        if (!await Task.Run(() => _rotation.UseLockScreenAsync(on)))
+        {
+            Note = "Windows didn’t allow that. Does your lock screen show a slideshow?";
+        }
+    }
+
+    private void ReadSwitches() => Quietly(() =>
+    {
+        UsesLockScreen = _rotation.UsesLockScreen;
+        StartsWithWindows = _startup.IsOn;
+    });
 
     private void ReadCategories()
     {

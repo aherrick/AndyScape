@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using AndyScape.Models;
 using AndyScape.Services;
 using static AndyScape.Models.PhotoCategory;
@@ -446,6 +448,149 @@ public class RotationTests
         await app.PassAsync(HalfHour);
         Assert.NotEqual(current, app.CurrentId);
         Assert.Null(app.Rotation.Problem);
+    }
+
+    [Fact]
+    public async Task TheLockScreen_GetsThePhotosToo_UnlessTheUserDoesNotWantThat()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.PassAsync(HalfHour);
+        await app.LaunchAsync();
+        await app.PassAsync(HalfHour);
+        Assert.Equal(3, app.Desktop.OnLockScreen.Count);
+        Assert.Equal(app.Desktop.Applied, app.Desktop.OnLockScreen);
+
+        // Switched off, it stays off, also after a restart.
+        Assert.True(await app.Rotation.UseLockScreenAsync(false));
+        await app.PassAsync(HalfHour);
+        await app.LaunchAsync();
+        await app.PassAsync(HalfHour);
+        Assert.Equal(3, app.Desktop.OnLockScreen.Count);
+        Assert.False(app.Rotation.UsesLockScreen);
+
+        // Switched on again, it gets the one on the desktop right away.
+        Assert.True(await app.Rotation.UseLockScreenAsync(true));
+        Assert.Equal(app.Desktop.Applied[^1], app.Desktop.OnLockScreen[^1]);
+        Assert.Equal(4, app.Desktop.OnLockScreen.Count);
+    }
+
+    [Theory]
+    [InlineData(PauseReason.None, 1)]
+    [InlineData(PauseReason.User, 1)]
+    [InlineData(PauseReason.DesktopChanged, 0)]
+    public async Task TheLockScreen_GetsThePhotoRightAfterAnUpdate_IfItIsOnTheDesktop(PauseReason pause, int count)
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.Store.State.Pause = pause;
+        app.Store.SaveState();
+
+        // Up to version 1.0.4 there was nothing about the lock screen in it.
+        var file = Path.Combine(app.Folder, "data", "state.json");
+        var state = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        Assert.True(state.Remove("lockScreen"));
+        File.WriteAllText(file, state.ToJsonString());
+        app.Desktop.OnLockScreen.Clear();
+        await app.LaunchAsync();
+        Assert.Equal(app.Desktop.Applied.Take(count), app.Desktop.OnLockScreen);
+        Assert.True(app.Rotation.UsesLockScreen);
+    }
+
+    [Fact]
+    public async Task TheLockScreen_WaitsForTheStart()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAsync();
+        await app.Rotation.NextAsync();
+        await app.Rotation.Filling;
+        Assert.Empty(app.Desktop.OnLockScreen);
+
+        await app.Rotation.StartAsync();
+        await app.Rotation.Filling;
+        Assert.Equal(app.Desktop.Applied, app.Desktop.OnLockScreen);
+    }
+
+    [Theory]
+    [InlineData("file:///C:/theirs.jpg")]
+    [InlineData(null)]
+    public async Task AnotherLockScreenChosenInWindows_Stays(string? theirs)
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+
+        app.Desktop.LockScreen = theirs;
+        await app.PassAsync(HalfHour);
+        await app.LaunchAsync();
+        await app.PassAsync(HalfHour);
+        Assert.Equal((theirs, 1, 3), (app.Desktop.LockScreen, app.Desktop.OnLockScreen.Count, app.Desktop.Applied.Count));
+        Assert.False(app.Rotation.UsesLockScreen);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ALockScreenThatCannotBeChanged_IsLeftAlone_AndTheDesktopGoesOn(bool hasSlideshow)
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        await app.Rotation.UseLockScreenAsync(false);
+        app.Desktop.OnLockScreen.Clear();
+        app.Desktop.HasSlideshow = hasSlideshow;
+        app.Desktop.LockScreenFailure = hasSlideshow ? null : new UnauthorizedAccessException();
+        Assert.False(await app.Rotation.UseLockScreenAsync(true));
+        Assert.False(app.Rotation.UsesLockScreen);
+
+        app.Desktop.LockScreenFailure = null;
+        await app.PassAsync(HalfHour);
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(hasSlideshow ? 1 : 0, app.Desktop.OnLockScreen.Count);
+    }
+
+    [Fact]
+    public async Task ASlideshowOnTheLockScreen_Stays()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Desktop.HasSlideshow = true;
+        await app.LaunchAndStartAsync();
+        await app.PassAsync(HalfHour);
+        Assert.Single(app.Desktop.OnLockScreen);
+        Assert.False(app.Rotation.UsesLockScreen);
+    }
+
+    [Fact]
+    public async Task ALockScreenThatFailsOnce_GetsTheNextPhoto()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Desktop.LockScreenFailure = new COMException();
+        await app.LaunchAndStartAsync();
+        app.Desktop.LockScreenFailure = null;
+        await app.PassAsync(HalfHour);
+        app.Desktop.LockScreenFailure = new COMException();
+        await app.PassAsync(HalfHour);
+        app.Desktop.LockScreenFailure = null;
+        await app.PassAsync(HalfHour);
+        Assert.Equal([app.Desktop.Applied[1], app.Desktop.Applied[3]], app.Desktop.OnLockScreen);
+        Assert.True(app.Rotation.UsesLockScreen);
+    }
+
+    [Fact]
+    public async Task TheLockScreen_SwitchedOffWhileWindowsIsBusyWithIt_IsLeftAlone()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.Desktop.OnLockScreen.Clear();
+        var busy = new TaskCompletionSource();
+        app.Desktop.LockScreenHold = busy.Task;
+        var on = app.Rotation.UseLockScreenAsync(true);
+        Assert.True(await app.Rotation.UseLockScreenAsync(false));
+        busy.SetResult();
+
+        // It wasn't Windows that turned it down.
+        Assert.True(await on);
+        Assert.False(app.Rotation.UsesLockScreen);
+        await app.PassAsync(HalfHour);
+        Assert.Single(app.Desktop.OnLockScreen);
     }
 
     [Fact]

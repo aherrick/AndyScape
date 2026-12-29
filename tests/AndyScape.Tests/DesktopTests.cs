@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace AndyScape.Tests;
 
-/// <summary>The real desktop and startup entry. These change both, so they only run on GitHub's computers.</summary>
+/// <summary>The real desktop, lock screen and startup entry. These change all of them, so they only run on GitHub's computers.</summary>
 public class DesktopTests
 {
     [Fact]
@@ -31,6 +31,33 @@ public class DesktopTests
         desktop.Apply(file);
         File.Delete(file);
         Assert.All(Enumerable.Range(0, 6), _ => Assert.Equal([file], desktop.GetPaths()));
+    }
+
+    [Fact]
+    public async Task APhoto_GoesOnTheLockScreen_AndWindowsTellsWhenSomethingElseIsThere()
+    {
+        SkipOnYourComputer();
+        var file = Path.Combine(Path.GetTempPath(), "AndyScape #1 100%.jpg");
+        await File.WriteAllBytesAsync(file, await Jpeg.WallpaperAsync(), TestContext.Current.CancellationToken);
+        using var spotlight = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager");
+        using var slideshow = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Lock Screen");
+
+        // As on a new PC. Windows switches Spotlight off for a picture.
+        spotlight.SetValue("RotatingLockScreenEnabled", 1);
+        var desktop = new WallpaperService();
+        Assert.Null(desktop.GetLockScreen());
+        await desktop.SetLockScreenAsync(file);
+        var ours = desktop.GetLockScreen();
+        Assert.Equal(file, new Uri(ours!).LocalPath, ignoreCase: true);
+
+        // What Windows' own settings write when one of the others is chosen there.
+        spotlight.SetValue("RotatingLockScreenEnabled", 1);
+        Assert.Null(desktop.GetLockScreen());
+        spotlight.SetValue("RotatingLockScreenEnabled", 0);
+        Assert.Equal(ours, desktop.GetLockScreen());
+        slideshow.SetValue("SlideshowEnabled", 1);
+        Assert.Null(desktop.GetLockScreen());
+        slideshow.DeleteValue("SlideshowEnabled");
     }
 
     [Fact]

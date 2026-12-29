@@ -32,9 +32,11 @@ public sealed class RotationService : IDisposable
 
     private readonly SemaphoreSlim _changing = new(1, 1);
     private readonly SemaphoreSlim _downloading = new(1, 1);
+    private readonly SemaphoreSlim _locking = new(1, 1);
     private readonly Lock _fillGate = new();
     private CancellationTokenSource _work = new();
     private Task _fill = Task.CompletedTask;
+    private Task _follow = Task.CompletedTask;
     private ITimer? _timer;
     private int _failures;
 
@@ -73,8 +75,11 @@ public sealed class RotationService : IDisposable
     /// <summary>The picture now on the desktop when the user chose their own.</summary>
     public string? DesktopPath => _wallpaper.GetPaths()?.FirstOrDefault(p => p.Length > 0);
 
-    /// <summary>The background download now running, for tests to wait on.</summary>
-    internal Task Filling => _fill;
+    /// <summary>Each photo goes on the lock screen too.</summary>
+    public bool UsesLockScreen => State.LockScreen is not null;
+
+    /// <summary>What's now going on in the background, for tests to wait on.</summary>
+    internal Task Filling => Task.WhenAll(_fill, _follow);
 
     private RotationState State => _store.State;
 
@@ -95,6 +100,11 @@ public sealed class RotationService : IDisposable
         await DesktopChangedAsync();
         SetTimer();
         Fill();
+        if (State.LockScreen is "")
+        {
+            // Up to version 1.0.4 the lock screen was left alone, so after an update it doesn't have the photo yet.
+            _follow = FollowOnLockScreenAsync();
+        }
     }
 
     /// <summary>Puts the previewed photo on the desktop and begins rotating.</summary>
@@ -120,6 +130,7 @@ public sealed class RotationService : IDisposable
         }
 
         Fill();
+        _follow = FollowOnLockScreenAsync();
     }
 
     /// <summary>The next photo: on the desktop once started, before that only in the preview.</summary>
@@ -169,6 +180,29 @@ public sealed class RotationService : IDisposable
                 Schedule(Interval);
             }
         });
+    }
+
+    /// <summary>
+    /// Puts each photo on the lock screen too, or leaves that alone from now on. False when Windows didn't go along, or shows a
+    /// slideshow there anyway.
+    /// </summary>
+    public async Task<bool> UseLockScreenAsync(bool on)
+    {
+        await UpdateAsync(() => State.LockScreen = on ? "" : null);
+        if (!on)
+        {
+            return true;
+        }
+
+        var follow = FollowOnLockScreenAsync();
+        _follow = follow;
+        if (await follow)
+        {
+            return true;
+        }
+
+        await UpdateAsync(() => State.LockScreen = null);
+        return false;
     }
 
     /// <summary>
@@ -308,6 +342,7 @@ public sealed class RotationService : IDisposable
             _store.SaveHistory();
             Schedule(Interval);
             Fill();
+            _follow = FollowOnLockScreenAsync();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -496,6 +531,49 @@ public sealed class RotationService : IDisposable
             Log.Write($"Windows didn't accept {photo.FilePath}: {e.Message}");
             Problem = Trouble.WindowsRefused;
             return false;
+        }
+    }
+
+    /// <summary>
+    /// Puts the current photo on the lock screen too, if the user wants that. If something else was chosen for it in Windows, that
+    /// stays. The desktop doesn't wait for this, since Windows can take a few seconds.
+    /// </summary>
+    /// <returns>False when Windows shows something else there, or didn't take the photo.</returns>
+    private async Task<bool> FollowOnLockScreenAsync()
+    {
+        await _locking.WaitAsync();
+        try
+        {
+            if (!State.Started || State.Pause == PauseReason.DesktopChanged || State.LockScreen is not { } last || State.Current?.FilePath is not { } photo)
+            {
+                return true;
+            }
+
+            string? now = null;
+            if (last.Length == 0 || _wallpaper.GetLockScreen() == last)
+            {
+                await _wallpaper.SetLockScreenAsync(photo);
+                now = _wallpaper.GetLockScreen();
+            }
+
+            if (now is null)
+            {
+                Log.Write("Windows shows something else on the lock screen, so that's left alone from now on.");
+            }
+
+            // The user may have switched it off in the meantime.
+            await UpdateAsync(() => State.LockScreen = UsesLockScreen ? now : null);
+            return now is not null;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // The next photo may do better.
+            Log.Write($"The lock screen couldn't be changed: {e.Message}");
+            return false;
+        }
+        finally
+        {
+            _locking.Release();
         }
     }
 

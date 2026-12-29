@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace AndyScape.Models;
 
 public enum PauseReason
@@ -29,4 +31,12 @@ public sealed class RotationState
 
     /// <summary>What all the virtual desktops had at that time.</summary>
     public IReadOnlyList<string> AllDesktops { get; set; } = [];
+
+    /// <summary>
+    /// What Windows called the lock screen's picture after we last changed it, or "" when it's our turn to, as at first. Null when
+    /// it's left alone, since it was switched off or something else was chosen for it. That has to be saved too: without a value,
+    /// it would be our turn again.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public string? LockScreen { get; set; } = "";
 }

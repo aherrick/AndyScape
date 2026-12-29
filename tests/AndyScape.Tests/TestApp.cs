@@ -204,6 +204,20 @@ internal sealed class FakeDesktop : IWallpaperService
 
     public Exception? Failure { get; set; }
 
+    /// <summary>What's on the lock screen, or null for Spotlight or a slideshow.</summary>
+    public string? LockScreen { get; set; }
+
+    public Exception? LockScreenFailure { get; set; }
+
+    /// <summary>Keeps Windows busy with the lock screen until it's done.</summary>
+    public Task LockScreenHold { get; set; } = Task.CompletedTask;
+
+    /// <summary>A slideshow goes on, whatever picture an app sets.</summary>
+    public bool HasSlideshow { get; set; }
+
+    /// <summary>Every photo AndyScape put on the lock screen, in order.</summary>
+    public List<string> OnLockScreen { get; } = [];
+
     // The app passes this on to the rotation. Tests tell the rotation themselves.
     public event Action? Changed
     {
@@ -235,6 +249,20 @@ internal sealed class FakeDesktop : IWallpaperService
 
         Applied.Add(path);
         Path = path;
+    }
+
+    public string? GetLockScreen() => LockScreen;
+
+    public async Task SetLockScreenAsync(string path)
+    {
+        await LockScreenHold;
+        if (LockScreenFailure is not null)
+        {
+            throw LockScreenFailure;
+        }
+
+        OnLockScreen.Add(path);
+        LockScreen = HasSlideshow ? null : "file:///" + path;
     }
 }
 

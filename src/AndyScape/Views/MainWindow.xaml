@@ -296,6 +296,31 @@
                             BorderThickness="0,1,0,0"
                             ColumnDefinitions="Auto,*,Auto,Auto"
                             ColumnSpacing="14">
+                            <FontIcon FontSize="16" Glyph="&#xE72E;" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Same photo on the lock screen" />
+                            <TextBlock
+                                Grid.Column="2"
+                                VerticalAlignment="Center"
+                                AutomationProperties.AccessibilityView="Raw"
+                                FontSize="13"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="{x:Bind vm:SettingsViewModel.OnOrOff(Settings.UsesLockScreen), Mode=OneWay}" />
+                            <ToggleSwitch
+                                Grid.Column="3"
+                                MinWidth="0"
+                                AutomationProperties.Name="Same photo on the lock screen"
+                                IsOn="{x:Bind Settings.UsesLockScreen, Mode=TwoWay}"
+                                OffContent=""
+                                OnContent="" />
+                        </Grid>
+
+                        <Grid
+                            Height="54"
+                            Padding="16,0,15,0"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,1,0,0"
+                            ColumnDefinitions="Auto,*,Auto,Auto"
+                            ColumnSpacing="14">
                             <Path
                                 Width="16"
                                 VerticalAlignment="Center"
@@ -308,7 +333,7 @@
                                 AutomationProperties.AccessibilityView="Raw"
                                 FontSize="13"
                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="{x:Bind Settings.StartsText, Mode=OneWay}" />
+                                Text="{x:Bind vm:SettingsViewModel.OnOrOff(Settings.StartsWithWindows), Mode=OneWay}" />
                             <ToggleSwitch
                                 Grid.Column="3"
                                 MinWidth="0"

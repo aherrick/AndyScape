@@ -2,10 +2,15 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
+using Windows.Storage;
+using Windows.System.UserProfile;
 
 namespace AndyScape.Services;
 
-/// <summary>The desktop background. With several virtual desktops it's the one in front, as each has a background of its own.</summary>
+/// <summary>
+/// The desktop background, and the lock screen's. With several virtual desktops it's the one in front, as each has a background
+/// of its own.
+/// </summary>
 public interface IWallpaperService
 {
     /// <summary>
@@ -22,12 +27,20 @@ public interface IWallpaperService
 
     /// <summary>Shows a photo on every display. The user's own choice of fit is left alone.</summary>
     void Apply(string path);
+
+    /// <summary>What Windows calls the picture on the lock screen. Null when there's something else, such as Spotlight.</summary>
+    string? GetLockScreen();
+
+    /// <summary>Puts a photo on the lock screen. Windows switches Spotlight off for that, but not a slideshow.</summary>
+    Task SetLockScreenAsync(string path);
 }
 
 /// <summary>The real one. Blocks while Windows works, so call it off the UI thread.</summary>
 public sealed partial class WallpaperService : IWallpaperService
 {
     private const string Desktops = @"Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops\Desktops";
+    private const string Spotlight = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+    private const string Slideshow = @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Lock Screen";
 
     // Windows sends no message when the background changes, but writes each change down here.
     private readonly RegistryKey? _notes = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
@@ -82,6 +95,13 @@ public sealed partial class WallpaperService : IWallpaperService
             Thread.Sleep(50);
         }
     }
+
+    public string? GetLockScreen() =>
+        Registry.GetValue(Spotlight, "RotatingLockScreenEnabled", null) is 1 || Registry.GetValue(Slideshow, "SlideshowEnabled", null) is 1
+            ? null
+            : $"{LockScreen.OriginalImageFile}";
+
+    public async Task SetLockScreenAsync(string path) => await LockScreen.SetImageFileAsync(await StorageFile.GetFileFromPathAsync(path));
 
     /// <summary>
     /// The background picture if its file was deleted, or "" when there really is no picture. Without the file, some versions
@@ -148,6 +168,7 @@ internal partial interface IDesktopWallpaper
 public sealed class DryRunWallpaper : IWallpaperService
 {
     private string? _path;
+    private string? _lockScreen;
 
     public event Action? Changed;
 
@@ -160,5 +181,14 @@ public sealed class DryRunWallpaper : IWallpaperService
         _path = path;
         Log.Write($"Dry run: the desktop would now show {path}");
         Changed?.Invoke();
+    }
+
+    public string? GetLockScreen() => _lockScreen;
+
+    public Task SetLockScreenAsync(string path)
+    {
+        _lockScreen = path;
+        Log.Write($"Dry run: the lock screen would now show {path}");
+        return Task.CompletedTask;
     }
 }
