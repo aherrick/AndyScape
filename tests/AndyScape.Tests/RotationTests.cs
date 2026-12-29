@@ -94,9 +94,11 @@ public class RotationTests
     [Fact]
     public async Task AHiddenPhoto_GoesAtOnce_AndStaysAwayUntilItIsBroughtBack()
     {
-        await using var app = new TestApp(new FakeSource("a", 4, Space));
+        await using var app = new TestApp(new FakeSource("a", 5, Space));
         app.Store.History.Add("not the very first launch");
         await app.LaunchAndStartAsync();
+        var other = app.Store.State.Upcoming[1];
+        await app.Rotation.HideAsync(other);
         var hidden = app.Rotation.Current!;
 
         await app.Rotation.HideAsync(hidden);
@@ -107,12 +109,15 @@ public class RotationTests
 
         // The other three take turns, also after a restart.
         await app.LaunchAsync();
+        Assert.Equal([other, hidden], app.Settings.HiddenPhotos);
         Assert.Equal(3, (await ShowAsync(app, 9)).Distinct().Count());
         Assert.DoesNotContain(hidden.FilePath, app.Desktop.Applied.Skip(1));
 
-        await app.Rotation.SetMixAsync(s => s.Hidden = []);
+        await app.Rotation.UnhideAsync(hidden);
         await app.Rotation.Filling;
         Assert.Contains(hidden.Id, await ShowAsync(app, 9));
+        Assert.Equal([other], app.Settings.HiddenPhotos);
+        Assert.DoesNotContain(other.FilePath, app.Desktop.Applied);
     }
 
     [Fact]
@@ -125,9 +130,11 @@ public class RotationTests
         var meant = app.Rotation.Current!;
         await app.PassAsync(HalfHour);
         var next = app.CurrentId;
+        var told = 0;
+        app.Rotation.Changed += () => told++;
         await app.Rotation.HideAsync(meant);
-        Assert.Equal(next, app.CurrentId);
-        Assert.Equal([meant.Id], app.Settings.Hidden);
+        Assert.Equal((next, 1), (app.CurrentId, told));
+        Assert.Equal([meant], app.Settings.HiddenPhotos);
     }
 
     [Fact]
@@ -143,7 +150,7 @@ public class RotationTests
         await app.Rotation.HideAsync(hidden);
         Assert.Equal(hidden.Id, app.CurrentId);
         Assert.Equal(Trouble.NoPhoto, app.Rotation.Problem);
-        Assert.Equal([hidden.Id], app.Settings.Hidden);
+        Assert.Equal([hidden], app.Settings.HiddenPhotos);
 
         app.Internet.IsDown = false;
         await app.Rotation.ReconnectedAsync();

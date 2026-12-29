@@ -190,8 +190,8 @@ public sealed class ImageCacheService
         EnsureFits(decoder);
         return photo with
         {
-            Width = (int)decoder.PixelWidth,
-            Height = (int)decoder.PixelHeight,
+            Width = (int)decoder.OrientedPixelWidth,
+            Height = (int)decoder.OrientedPixelHeight,
             Brightness = await Brightness.MeasureAsync(decoder),
             Credit = !string.IsNullOrEmpty(photo.Credit) ? photo.Credit : await ReadCreditAsync(decoder) ?? photo.Source,
         };
@@ -204,9 +204,10 @@ public sealed class ImageCacheService
             throw new InvalidDataException("it isn't a JPEG");
         }
 
-        if (!PhotoRules.FitsDesktop(decoder.PixelWidth, decoder.PixelHeight))
+        // Phones store upright photos lying on their side, with a note to turn them.
+        if (!PhotoRules.FitsDesktop(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight))
         {
-            throw new InvalidDataException($"{decoder.PixelWidth} × {decoder.PixelHeight} doesn't suit a desktop");
+            throw new InvalidDataException($"{decoder.OrientedPixelWidth} × {decoder.OrientedPixelHeight} doesn't suit a desktop");
         }
     }
 

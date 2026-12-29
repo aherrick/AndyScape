@@ -56,6 +56,12 @@ public sealed class RotationService : IDisposable
 
         // A new copy starts by finding a photo.
         IsBusy = !State.Started && State.Current is null;
+        if (Settings.Hidden is { } ids)
+        {
+            Settings.HiddenPhotos = [.. picker.Find(ids)];
+            Settings.Hidden = null;
+            store.SaveSettings();
+        }
     }
 
     /// <summary>Raised after anything shown to the user may have changed. Can come from any thread.</summary>
@@ -145,10 +151,14 @@ public sealed class RotationService : IDisposable
     /// <summary>Never shows a photo again. If it's the one showing, the next one comes right away.</summary>
     public Task HideAsync(Photo photo)
     {
-        Settings.Hidden = [.. Settings.Hidden.Union([photo.Id])];
+        Settings.HiddenPhotos = [.. Settings.HiddenPhotos.Where(p => p.Id != photo.Id), photo];
         _store.SaveSettings();
+        Changed?.Invoke();
         return IsBusy || photo.Id != State.Current?.Id ? Task.CompletedTask : Task.Run(() => ChangeAsync());
     }
+
+    /// <summary>Lets a hidden photo come again, like any other.</summary>
+    public Task UnhideAsync(Photo photo) => SetMixAsync(s => s.HiddenPhotos = [.. s.HiddenPhotos.Where(p => p.Id != photo.Id)]);
 
     public async Task PauseAsync()
     {

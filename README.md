@@ -55,7 +55,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
 - Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**.
 - The lock screen shows the same photo as your desktop, in place of Windows spotlight or whatever was there. If you don't want that, switch off **Same photo on the lock screen**. And when you choose something else for it in Windows, AndyScape keeps your choice and leaves the lock screen alone from then on.
-- A photo you hid with **Don’t show this photo again** never comes back by itself. To get them all back, choose **Show again** at the end of **Photo sources**.
+- A photo you hid with **Don’t show this photo again** never comes back by itself. To undo that, open its category in **Photo sources**, where the photos you hid from it are listed, and choose **Show again**. Your own photos are at the end of the page.
 - **My photos** takes JPEG, PNG and an iPhone's HEIC photos. HEIC needs Microsoft's HEVC Video Extensions, and some PCs come without them. There, the folder says how many photos it skips.
 
 ## Your data

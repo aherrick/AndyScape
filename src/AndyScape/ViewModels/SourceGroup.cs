@@ -37,6 +37,8 @@ public sealed partial class SourceGroup : ObservableObject
         Summary = "";
         Note = "";
         Rows = [.. sources.All.Where(s => s.Category == category).Select(Row)];
+        Hidden = new("Hidden photos", rotation, p => p.Category == category);
+        Hidden.PropertyChanged += (_, _) => Summarize();
         _ = RefreshAsync();
     }
 
@@ -56,6 +58,8 @@ public sealed partial class SourceGroup : ObservableObject
     public string RemoveName => $"Remove {Name} and its sources";
 
     public ObservableCollection<SourceRow> Rows { get; }
+
+    public HiddenList Hidden { get; }
 
     [ObservableProperty]
     public partial string Summary { get; private set; }
@@ -208,6 +212,7 @@ public sealed partial class SourceGroup : ObservableObject
             _rotation.Settings.Categories.Contains(Category) ? null : "Not in your mix",
             on.Length < Rows.Count ? $"{on.Length} of {Rows.Count} sources" : Rows.Count == 1 ? "1 source" : $"{Rows.Count} sources",
             photos == 0 ? null : photos == 1 ? "1 photo" : $"{photos:N0} photos",
+            Hidden.Any ? $"{Hidden.Rows.Count:N0} hidden" : null,
             silent == 0 ? null : $"{silent} not answering",
         }.OfType<string>());
     }

@@ -183,6 +183,22 @@ public class PhotoTests
         static HttpResponseMessage Bytes(byte[] bytes) => new() { Content = new ByteArrayContent(bytes) };
     }
 
+    [Theory]
+    [InlineData(1920, 1080, 6, false)]
+    [InlineData(1080, 1920, 8, true)]
+    [InlineData(1920, 1080, 3, true)]
+    public async Task PhotosStoredOnTheirSide_AreJudgedTheRightWayUp(int width, int height, int orientation, bool fits)
+    {
+        await using var app = new TestApp();
+        var stored = await Jpeg.CreateAsync(width, height, orientation: orientation);
+        app.Internet.Answer = _ => new HttpResponseMessage { Content = new ByteArrayContent(stored) };
+        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Images);
+        var photo = new Photo { Id = "a:1", Source = "a", Category = Space, Title = "A photo", ImageUrl = "https://pd.w.org/1.jpg" };
+        var ready = await cache.DownloadAsync(photo, TestContext.Current.CancellationToken);
+        Assert.Equal(fits ? "1920 x 1080" : "", ready is null ? "" : $"{ready.Width} x {ready.Height}");
+        Assert.Equal(fits, !cache.Unusable.Contains("a:1"));
+    }
+
     [Fact]
     public async Task ABadPhoto_IsReplacedByAnother()
     {

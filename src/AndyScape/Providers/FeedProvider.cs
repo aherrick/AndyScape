@@ -55,6 +55,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     {
         var html = string.Join(' ', item.Elements().Where(e => e.Name.LocalName is "description" or "summary" or "encoded" or "content").Select(e => e.HasElements ? e.ToString() : e.Value));
         var title = Camera().Replace(PhotoRules.PlainText(Text(item, "title")), "").TrimEnd('*');
+        title = FileName().IsMatch(title) ? PhotoRules.TitleFromFileName(title) : title;
         var description = PhotoRules.PlainText(Text(item, "description") ?? Text(item, "summary") ?? html);
         title = title.Length > 0 ? title : PhotoRules.FirstPhrase(description);
         if (title.Length == 0 || PhotoIn(item, html, source) is not { } image || (!source.IsOwn && !Suits(source, title, description)))
@@ -89,6 +90,13 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
             };
         }
 
+        // Wikimedia shows a small copy but has others, up to the original's size.
+        if (Wikimedia().Match(image) is { Success: true } file)
+        {
+            var copies = $"https://commons.wikimedia.org/wiki/Special:Redirect/file/{file.Groups[1]}?width=";
+            return photo with { ImageUrl = copies + PhotoRules.PreferredWidth, SmallImageUrl = copies + 250 };
+        }
+
         // Blogs show a copy with its size in the name, "lake-1024x683.jpg". The original is "lake.jpg".
         var original = SizeInName().Replace(image, "");
         return original == image ? photo : photo with { ImageUrl = original, OtherImageUrl = image, SmallImageUrl = photo.SmallImageUrl ?? image };
@@ -108,7 +116,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
             .Select(e => (string?)e.Attribute("url") ?? (string?)e.Attribute("href"))
             .FirstOrDefault(url => url is not null);
 
-        // A picture that links to a JPEG links to its larger copy.
+        // A picture that links to a JPEG links to its larger copy. On a wiki that's a page, "/wiki/File:Lake.jpg".
         return Address(source, attached
             ?? (LinkedPicture().Match(html) is { Success: true } linked ? WebUtility.HtmlDecode(linked.Groups[1].Value)
                 : Picture().Match(html) is { Success: true } shown ? WebUtility.HtmlDecode(shown.Groups[1].Value) : null));
@@ -120,7 +128,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     private static string? Address(PhotoSource source, string? url) =>
         url is not null && Uri.TryCreate(new Uri(source.Query), url, out var address) ? address.AbsoluteUri.Replace("http://", "https://") : null;
 
-    [GeneratedRegex("""<a\b[^>]*\bhref=["']([^"']+\.jpe?g(?:\?[^"']*)?)["'][^>]*>\s*<img\b""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""<a\b[^>]*\bhref=["'](?![^"']*/wiki/[^"'/]+:)([^"']+\.jpe?g(?:\?[^"']*)?)["'][^>]*>\s*<img\b""", RegexOptions.IgnoreCase)]
     private static partial Regex LinkedPicture();
 
     [GeneratedRegex("""<img\b[^>]*\bsrc=["']([^"']+)["']""", RegexOptions.IgnoreCase)]
@@ -129,8 +137,15 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     [GeneratedRegex(@"^https://\w+\.(esahubble\.org|esawebb\.org|eso\.org|noirlab\.edu)/.*/screen/")]
     private static partial Regex Observatory();
 
+    // The file's name, from "…/Special:Redirect/file/Lake.jpg?width=300" or "…/commons/thumb/1/1c/Lake.jpg/330px-Lake.jpg".
+    [GeneratedRegex(@"^https://(?:commons\.wikimedia\.org/wiki/Special:Redirect/file|\w+\.wikimedia\.org/wikipedia/commons/thumb/\w/\w\w)/([^/?]+)")]
+    private static partial Regex Wikimedia();
+
     [GeneratedRegex(@"-\d{2,4}x\d{2,4}(?=\.jpe?g$)", RegexOptions.IgnoreCase)]
     private static partial Regex SizeInName();
+
+    [GeneratedRegex(@"\.jpe?g$", RegexOptions.IgnoreCase)]
+    private static partial Regex FileName();
 
     [GeneratedRegex(@"\b(graphic|panels?|label+ed|circled)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SeveralInOne();

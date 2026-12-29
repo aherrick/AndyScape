@@ -40,6 +40,43 @@ public class SourceTests
     }
 
     [Fact]
+    public async Task PhotosHiddenByAnEarlierVersion_AreFoundInTheLists_AndStayHidden()
+    {
+        await using var app = new TestApp(new FakeSource("a", 3, Space, Water));
+        await app.LaunchAsync();
+        foreach (var source in app.Lists.All.ToArray())
+        {
+            await app.Lists.FetchAsync(source, TestContext.Current.CancellationToken);
+        }
+
+        File.WriteAllText(Path.Combine(app.Store.Folder, "settings.json"), """
+            {
+              "categories": [ "Space", "Water" ],
+              "sourcesOff": [ "Feed:Water:https://a.example/a" ],
+              "hidden": [ "nasa:carina_nebula", "a:Water-2", "commons:102151353", "a:Space-1" ]
+            }
+            """);
+        for (var i = 0; i < 2; i++)
+        {
+            await app.LaunchAsync();
+            Assert.Equal(
+                [(Space, "Cosmic Cliffs in the Carina Nebula"), (Water, "Water photo 2"), (null, "commons:102151353"), (Space, "Space photo 1")],
+                app.Settings.HiddenPhotos.Select(p => (p.Category, p.Title)));
+            Assert.Null(app.Settings.Hidden);
+
+            // By the next time, the lists may have other photos.
+            Directory.Delete(Path.Combine(app.Folder, "data", "Cache", "Sources"), recursive: true);
+        }
+
+        await app.Rotation.StartAsync();
+        for (var i = 0; i < 6; i++)
+        {
+            await app.Rotation.NextAsync();
+            Assert.NotEqual("a:Space-1", app.CurrentId);
+        }
+    }
+
+    [Fact]
     public async Task AnOwnCategory_GetsItsShare_AndIsGoneWithItsLastSource()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Water));
@@ -270,6 +307,31 @@ public class SourceTests
         Assert.Equal(("https://photos.example/full/one.jpg", "https://photos.example/1", "Ann Lee"), (photos[0].ImageUrl, photos[0].PageUrl, photos[0].Credit));
         Assert.Equal(("https://photos.example/two.jpg", "https://photos.example/two-1024x683.jpg"), (photos[1].ImageUrl, photos[1].OtherImageUrl));
         Assert.Equal((null, "https://photos.example/two-1024x683.jpg"), (photos[0].SmallImageUrl, photos[1].SmallImageUrl));
+    }
+
+    [Theory]
+    [InlineData("/wiki/images/lake.jpg", "/wiki/images/lake.jpg")]
+    [InlineData("/wiki/File:Lake.jpg", "/small/lake.jpg")]
+    [InlineData("https://photos.example/wiki/%D0%A4%D0%B0%D0%B9%D0%BB:Lake.jpg?a=1", "/small/lake.jpg")]
+    public async Task APictureThatLinksToItsPage_IsUsedItself(string link, string used)
+    {
+        var photo = (await ReadAsync($"""
+            <rss><channel><title>A wiki</title><item><title>A lake</title><description>&lt;a class="image" href="{link}"&gt;&lt;img src="/small/lake.jpg"&gt;&lt;/a&gt;</description></item></channel></rss>
+            """)).Single();
+        Assert.Equal("https://photos.example" + used, photo.ImageUrl);
+    }
+
+    [Theory]
+    [InlineData("https://commons.wikimedia.org/wiki/Special:Redirect/file/Lake_Bondhus,_Norway.jpg?width=300")]
+    [InlineData("//thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/Lake_Bondhus,_Norway.jpg/330px-Lake_Bondhus,_Norway.jpg?utm_source=commons")]
+    public async Task WikimediasFeeds_BringThePhotosInALargeCopy(string picture)
+    {
+        var photo = (await ReadAsync($"""
+            <rss><channel><title>Featured pictures of lakes</title><item><title>Lake Bondhus, Norway 02.jpg</title><link>https://commons.wikimedia.org/wiki/File:Lake_Bondhus,_Norway.jpg</link>
+              <description>&lt;a href="https://commons.wikimedia.org/wiki/File:Lake_Bondhus,_Norway.jpg"&gt;&lt;img src="{picture}"/&gt;&lt;/a&gt;</description></item></channel></rss>
+            """)).Single();
+        const string copies = "https://commons.wikimedia.org/wiki/Special:Redirect/file/Lake_Bondhus,_Norway.jpg?width=";
+        Assert.Equal(("Lake Bondhus, Norway", copies + 3840, copies + 250), (photo.Title, photo.ImageUrl, photo.SmallImageUrl));
     }
 
     [Fact]

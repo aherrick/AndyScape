@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using AndyScape.Models;
+using AndyScape.Providers;
 
 namespace AndyScape.Services;
 
@@ -13,9 +14,16 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
     private const int PerSource = 3;
 
     /// <summary>Whether a photo still belongs in the mix, which may have changed since it was picked.</summary>
-    public bool Suits(Photo photo) => !settings.Hidden.Contains(photo.Id) && (photo.Category is { } category
+    public bool Suits(Photo photo) => settings.HiddenPhotos.All(p => p.Id != photo.Id) && (photo.Category is { } category
         ? settings.Categories.Contains(category) && (photo.SourceId is null || sources.IsOn(photo.SourceId))
         : settings.Folders.Any(f => f.Enabled && Holds(f, photo.FilePath!)));
+
+    /// <summary>The photos with these IDs. Of one that's no longer in any source's list, the ID is all there is.</summary>
+    public IEnumerable<Photo> Find(IEnumerable<string> ids)
+    {
+        var known = sources.All.SelectMany(s => sources.Status(s).Photos ?? []).Prepend(NasaProvider.FirstPhoto).ToLookup(p => p.Id);
+        return ids.Select(id => known[id].FirstOrDefault() ?? new Photo { Id = id, Source = "", Title = id });
+    }
 
     /// <summary>What could come next: a few from each category, then a few more, until there's nothing left or nobody asks.</summary>
     /// <param name="inUse">The photo now showing and the ones waiting, in the order they appear.</param>
@@ -30,7 +38,7 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
         bool isAwaited,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        var skip = inUse.Select(p => p.Id).Concat(unusable).Concat(settings.Hidden).ToHashSet();
+        var skip = inUse.Concat(settings.HiddenPhotos).Select(p => p.Id).Concat(unusable).ToHashSet();
         List<string?> mix = [.. settings.Categories];
         if (own.Any)
         {

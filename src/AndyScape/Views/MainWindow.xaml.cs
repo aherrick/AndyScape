@@ -28,6 +28,9 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"));
+
+        // Otherwise its buttons stay black when Windows turns dark while AndyScape is running.
+        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.Closing += OnClosing;
         SetStartSize();
     }

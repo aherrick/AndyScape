@@ -314,7 +314,8 @@ internal static class Jpeg
     public static Task<byte[]> PlainAsync(int brightness, bool isSmall = false) =>
         Plain.GetOrAdd((brightness, isSmall), key => new(() => key.IsSmall ? CreateAsync(320, 180, null, key.Brightness) : CreateAsync(1920, 1080, null, key.Brightness))).Value;
 
-    public static async Task<byte[]> CreateAsync(int width, int height, string? credit = null, int? brightness = null)
+    /// <param name="orientation">How to turn it, as cameras note it: 1 is upright, 3 upside down, 6 and 8 on its side.</param>
+    public static async Task<byte[]> CreateAsync(int width, int height, string? credit = null, int? brightness = null, int orientation = 1)
     {
         var pixels = new byte[width * height * 4];
         for (var i = 0; i < pixels.Length; i++)
@@ -328,6 +329,11 @@ internal static class Jpeg
         if (credit is not null)
         {
             await encoder.BitmapProperties.SetPropertiesAsync(new BitmapPropertySet { ["/xmp/photoshop:Credit"] = new(credit, PropertyType.String) });
+        }
+
+        if (orientation != 1)
+        {
+            await encoder.BitmapProperties.SetPropertiesAsync(new BitmapPropertySet { ["System.Photo.Orientation"] = new((ushort)orientation, PropertyType.UInt16) });
         }
 
         await encoder.FlushAsync();

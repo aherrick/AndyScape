@@ -16,6 +16,48 @@
                     TextTrimming="CharacterEllipsis" />
             </StackPanel>
         </DataTemplate>
+        <DataTemplate x:Key="HiddenTemplate" x:DataType="vm:HiddenList">
+            <StackPanel Margin="0,4,0,0" Visibility="{x:Bind Any, Mode=OneWay}">
+                <TextBlock
+                    AutomationProperties.HeadingLevel="Level2"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Text="{x:Bind Title}" />
+                <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Rows}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:HiddenRow">
+                            <Grid MinHeight="50" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Title}" />
+                                    <TextBlock
+                                        FontSize="12"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Text="{x:Bind Detail}"
+                                        TextTrimming="CharacterEllipsis"
+                                        ToolTipService.ToolTip="{x:Bind Detail}" />
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Padding="8,6"
+                                    AutomationProperties.Name="{x:Bind OpenName}"
+                                    Command="{x:Bind OpenCommand}"
+                                    Style="{StaticResource SubtleButtonStyle}"
+                                    ToolTipService.ToolTip="View on the web"
+                                    Visibility="{x:Bind HasPage}">
+                                    <FontIcon FontSize="14" Glyph="&#xE8A7;" />
+                                </Button>
+                                <HyperlinkButton
+                                    Grid.Column="2"
+                                    AutomationProperties.Name="{x:Bind ShowName}"
+                                    Command="{x:Bind ShowCommand}"
+                                    Content="Show again"
+                                    FontSize="13" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
     <ScrollViewer>
@@ -29,7 +71,7 @@
                 Margin="0,4,0,14"
                 FontSize="13"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Where the photos in each category come from. Open one to see how its sources are set up and what they bring in, to switch them on or off, or to add your own."
+                Text="Where the photos in each category come from. Open one to see how its sources are set up and what they bring in, to switch them on or off, to add your own, or to bring back a photo you hid."
                 TextWrapping="Wrap" />
 
             <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Sources.Groups}">
@@ -166,6 +208,12 @@
                                     Foreground="{ThemeResource WaitingBrush}"
                                     Text="{x:Bind Note, Mode=OneWay}"
                                     TextWrapping="Wrap" />
+                                <ContentControl
+                                    Margin="19,0,10,0"
+                                    HorizontalContentAlignment="Stretch"
+                                    Content="{x:Bind Hidden}"
+                                    ContentTemplate="{StaticResource HiddenTemplate}"
+                                    IsTabStop="False" />
                             </StackPanel>
                         </Expander>
                     </DataTemplate>
@@ -179,18 +227,12 @@
                 </StackPanel>
             </Button>
 
-            <StackPanel
+            <ContentControl
                 Margin="0,14,0,0"
-                Orientation="Horizontal"
-                Spacing="2"
-                Visibility="{x:Bind Sources.HasHidden, Mode=OneWay}">
-                <TextBlock
-                    VerticalAlignment="Center"
-                    FontSize="13"
-                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                    Text="{x:Bind Sources.HiddenText, Mode=OneWay}" />
-                <HyperlinkButton Command="{x:Bind Sources.ShowHiddenCommand}" Content="Show again" FontSize="13" />
-            </StackPanel>
+                HorizontalContentAlignment="Stretch"
+                Content="{x:Bind Sources.OtherHidden}"
+                ContentTemplate="{StaticResource HiddenTemplate}"
+                IsTabStop="False" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

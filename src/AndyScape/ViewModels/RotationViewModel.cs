@@ -217,7 +217,7 @@ public sealed partial class RotationViewModel : ObservableObject
     [RelayCommand]
     private void OpenLicense() => Work.Open(LicensePage);
 
-    private static string CreditFor(Photo photo)
+    public static string CreditFor(Photo photo)
     {
         // "NASA, ESA, CSA, STScI" needs no "NASA" after it.
         var source = photo.Credit?.Contains(photo.Source, StringComparison.OrdinalIgnoreCase) == true ? null : photo.Source;
