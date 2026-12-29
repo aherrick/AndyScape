@@ -8,11 +8,11 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 
 ## Install
 
-1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
+1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Everything is in it, so there's no .NET to install first. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
 2. AndyScape opens with a photo to look at. Your desktop stays as it is until you choose **Start rotation**.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily.
 
-Close the window, and AndyScape goes on in the tray. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
+Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
 
 ## Photo sources
 
@@ -36,16 +36,17 @@ Open a category and choose **Add source**:
 
 | Type | What to enter |
 | --- | --- |
+| RSS or Atom feed | The feed's own address, such as `https://example.com/feed`. Many sites link to theirs as "RSS" |
 | Wikimedia Commons category | Its name or address, such as `Featured pictures of castles` |
 | NASA search | What to look for on [images.nasa.gov](https://images.nasa.gov) |
 | Library of Congress search | What to look for in Carol M. Highsmith's photographs |
 | WordPress photo search | What to look for in the [WordPress Photo Directory](https://wordpress.org/photos/) |
-| Another website's feed | The site's address. AndyScape looks for its RSS or Atom feed |
 
-AndyScape tries a source out before adding it, and says so if it can't use it. That happens with sites that have no feed, need an account or turn apps away, and with feeds whose photos are too small. What you add isn't filtered, so expect whatever that source has.
+AndyScape tries a source out before adding it, and says so if it can't use it. That happens with addresses that aren't a feed's, with sites that need an account or turn apps away, and with feeds whose photos are too small. What you add isn't filtered, so expect whatever that source has.
 
 ## Good to know
 
+- AndyScape goes easy on the sites it uses: on its own, it fetches each source's list of photos once a day at most.
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
@@ -59,7 +60,7 @@ Updating or uninstalling the app leaves that folder alone. To remove everything,
 
 ## Build and release
 
-You need the .NET 11 SDK (`winget install Microsoft.DotNet.SDK.11`).
+This part is for changing AndyScape, not for using it. You need the .NET 11 SDK (`winget install Microsoft.DotNet.SDK.11`).
 
 ```powershell
 dotnet run --project src/AndyScape                 # with the same settings as an installed copy, so exit that first
