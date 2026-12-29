@@ -259,13 +259,15 @@ public class SourceTests
     [Theory]
     [InlineData("https://known.example/feed", "already")]
     [InlineData("https://silent.example/feed", "silent.example is busy.")]
+    [InlineData("https://slow.example/feed", "slow.example took too long. Try again in a moment.")]
     [InlineData("https://empty.example/feed", "No suitable photos")]
     [InlineData("https://small.example/feed", "No suitable photos")]
     public async Task ASourceThatDoesNotWork_IsTurnedDown_WithTheReason(string text, string reason)
     {
         using var check = new Check(Feed);
         check.Provider.Photos = text.Contains("small") ? [Check.Photo] : [];
-        check.Provider.Failure = text.Contains("silent") ? new SourceException("silent.example is busy") : null;
+        check.Provider.Failure = text.Contains("silent") ? new SourceException("silent.example is busy")
+            : text.Contains("slow") ? new SourceException("slow.example took too long", inner: new TaskCanceledException()) : null;
         check.Internet.Answer = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
         var (source, problem) = await check.RunAsync(text);
         Assert.Null(source);

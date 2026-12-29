@@ -21,7 +21,8 @@ public static class Web
     {
         var client = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All, MaxAutomaticRedirections = 5 })
         {
-            Timeout = TimeSpan.FromSeconds(20),
+            // The Library of Congress takes up to half a minute for a search that nobody made lately.
+            Timeout = TimeSpan.FromSeconds(30),
 
             // For lists. Photos are read bit by bit, with a limit of their own.
             MaxResponseContentBufferSize = 32 * 1024 * 1024,

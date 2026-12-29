@@ -39,7 +39,9 @@ public sealed class SourceChecker(SourceLists sources, ImageCacheService cache)
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             Log.Write($"Can't add {text}. {e.Message}. {e.InnerException?.Message}");
-            return (null, e.Message + ".");
+
+            // A slow site often has its answer ready the second time.
+            return (null, e.Message + (e.InnerException is OperationCanceledException ? ". Try again in a moment." : "."));
         }
     }
 }

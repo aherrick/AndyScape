@@ -7,7 +7,7 @@ namespace AndyScape.Providers;
 
 /// <summary>
 /// A search among Carol M. Highsmith's photographs of America at the Library of Congress. She gave them to the public
-/// without copyright. https://www.loc.gov/pictures/collection/highsm
+/// without copyright. https://www.loc.gov/collections/carol-m-highsmith/
 /// </summary>
 public sealed partial class LibraryOfCongressProvider(HttpClient http) : IPhotoProvider
 {
@@ -15,7 +15,7 @@ public sealed partial class LibraryOfCongressProvider(HttpClient http) : IPhotoP
 
     public SourceKind Kind => SourceKind.LibraryOfCongress;
 
-    public string PageFor(PhotoSource source) => $"https://www.loc.gov/photos/?fa=contributor:highsmith,+carol+m.&q={Uri.EscapeDataString(source.Query)}";
+    public string PageFor(PhotoSource source) => $"https://www.loc.gov/collections/carol-m-highsmith/?q={Uri.EscapeDataString(source.Query)}";
 
     public async Task<IReadOnlyList<Photo>> GetPhotosAsync(PhotoSource source, CancellationToken cancellationToken)
     {
