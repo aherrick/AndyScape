@@ -46,6 +46,9 @@ public sealed class RotationService : IDisposable
         _own = own;
         _wallpaper = wallpaper;
         _clock = clock;
+
+        // A new copy starts by finding a photo.
+        IsBusy = !State.Started && State.Current is null;
     }
 
     /// <summary>Raised after anything shown to the user may have changed. Can come from any thread.</summary>

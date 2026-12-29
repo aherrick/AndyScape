@@ -190,6 +190,21 @@ public class RotationTests
     }
 
     [Fact]
+    public async Task AFirstLaunchOffline_FindsAPhotoOnceTheInternetIsBack()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        app.Internet.IsDown = true;
+        await app.LaunchAsync();
+        Assert.Null(app.Rotation.Current);
+        Assert.False(app.Rotation.IsBusy);
+
+        app.Internet.IsDown = false;
+        await app.Rotation.ReconnectedAsync();
+        Assert.NotNull(app.Rotation.Current);
+        Assert.Empty(app.Desktop.Applied);
+    }
+
+    [Fact]
     public async Task TurningACategoryOff_DropsItsWaitingPhotosAndKeepsTheCurrentOne()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
