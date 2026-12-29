@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using AndyScape.Services;
 using AndyScape.ViewModels;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
@@ -17,10 +18,11 @@ public sealed partial class MainWindow : Window
 
     private readonly Func<SourcesViewModel> _openSources;
 
-    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Func<SourcesViewModel> openSources)
+    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Updates updates, Func<SourcesViewModel> openSources)
     {
         Rotation = rotation;
         Settings = settings;
+        Updates = updates;
         _openSources = openSources;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
@@ -33,6 +35,8 @@ public sealed partial class MainWindow : Window
     public RotationViewModel Rotation { get; }
 
     public SettingsViewModel Settings { get; }
+
+    public Updates Updates { get; }
 
     public void Open()
     {

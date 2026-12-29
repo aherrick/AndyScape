@@ -18,6 +18,9 @@ public sealed class Settings
 
     /// <summary>IDs of photos never to show again.</summary>
     public IReadOnlyList<string> Hidden { get; set; } = [];
+
+    /// <summary>The version the user said no to, so there are no more notifications about it.</summary>
+    public string? DeclinedVersion { get; set; }
 }
 
 /// <summary>A folder of the user's own photos.</summary>

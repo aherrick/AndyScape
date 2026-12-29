@@ -22,9 +22,9 @@ public sealed partial class TrayService : IDisposable
 
     private readonly RotationViewModel _rotation;
     private readonly StartupService _startup;
+    private readonly Updates _updates;
     private readonly RelayCommand _open;
     private readonly RelayCommand _toggleStartup;
-    private readonly AsyncRelayCommand _update;
     private readonly RelayCommand _exit;
     private readonly TaskbarIcon _icon;
     private string _text = "AndyScape";
@@ -34,13 +34,13 @@ public sealed partial class TrayService : IDisposable
     private Point? _menuAt;
     private bool _isMenuOpen;
 
-    public TrayService(RotationViewModel rotation, StartupService startup, Action<Point> toggleFlyout, Action showWindow, Action quit)
+    public TrayService(RotationViewModel rotation, StartupService startup, Updates updates, Action<Point> toggleFlyout, Action showWindow, Action quit)
     {
         _rotation = rotation;
         _startup = startup;
+        _updates = updates;
         _open = new RelayCommand(showWindow);
         _toggleStartup = new RelayCommand(ToggleStartup);
-        _update = new AsyncRelayCommand(UpdateAsync);
         _exit = new RelayCommand(quit);
         _icon = new TaskbarIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"), SmallIconSize()) };
 
@@ -50,6 +50,7 @@ public sealed partial class TrayService : IDisposable
             MouseEvent.IconLeftMouseUp => toggleFlyout,
             MouseEvent.IconDoubleClick => _ => showWindow(),
             MouseEvent.IconRightMouseUp => OpenMenu,
+            MouseEvent.BalloonToolTipClicked when updates.HasNew && updates.InstallCommand.CanExecute(null) => _ => updates.InstallCommand.Execute(null),
             _ => null,
         });
         clicks.KeyboardEventReceived += (_, e) => Answer(e.Point, e.KeyboardEvent switch
@@ -68,6 +69,9 @@ public sealed partial class TrayService : IDisposable
 
     /// <summary>Closes the menu if there's one. Windows leaves it open when another program comes to the front.</summary>
     public void CloseMenu() => EndMenu();
+
+    /// <summary>Shows a notification. If there's a new version, a click on it starts the update.</summary>
+    public void Notify(string title, string text) => Try(() => _icon.ShowNotification(title, text, respectQuietTime: false));
 
     public void Dispose()
     {
@@ -158,7 +162,7 @@ public sealed partial class TrayService : IDisposable
         yield return Item("Don’t show this photo again", _rotation.HideCommand, _rotation.Photo);
         yield return new PopupMenuSeparator();
         yield return Item("Start with Windows", _toggleStartup, isChecked: _startup.IsOn);
-        yield return Item("Check for updates", _update);
+        yield return Item(_updates.Name, _updates.InstallCommand);
         yield return new PopupMenuSeparator();
         yield return Item("Exit AndyScape", _exit);
     }
@@ -173,20 +177,9 @@ public sealed partial class TrayService : IDisposable
     {
         if (!_startup.TrySet(!_startup.IsOn))
         {
-            Notify("Windows didn’t allow AndyScape to change that.");
+            Notify("Start with Windows", "Windows didn’t allow AndyScape to change that.");
         }
     }
-
-    private async Task UpdateAsync()
-    {
-        var dispatcher = _icon.DispatcherQueue;
-        if (await Task.Run(() => Updates.TryUpdateAsync(message => dispatcher.TryEnqueue(() => Notify(message)))))
-        {
-            _exit.Execute(null);
-        }
-    }
-
-    private void Notify(string message) => Try(() => _icon.ShowNotification("AndyScape", message, respectQuietTime: false));
 
     /// <summary>Asks the taskbar for something. Photos keep changing whether or not it answers.</summary>
     private static bool Try(Action ask)

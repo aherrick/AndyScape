@@ -16,6 +16,20 @@
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/andyscape-256.png" />
             </TitleBar.IconSource>
+            <TitleBar.Resources>
+                <!-- Anything in a header makes the bar 48 high, even while it's hidden. -->
+                <x:Double x:Key="TitleBarExpandedHeight">32</x:Double>
+            </TitleBar.Resources>
+            <TitleBar.RightHeader>
+                <HyperlinkButton
+                    Height="28"
+                    Margin="0,0,6,0"
+                    Padding="10,0"
+                    Command="{x:Bind Updates.InstallCommand}"
+                    Content="{x:Bind Updates.Name, Mode=OneWay}"
+                    FontSize="13"
+                    Visibility="{x:Bind Updates.HasNew, Mode=OneWay}" />
+            </TitleBar.RightHeader>
         </TitleBar>
 
         <ContentPresenter x:Name="Page" Grid.Row="1" />

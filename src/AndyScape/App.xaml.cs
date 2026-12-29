@@ -26,6 +26,7 @@ public partial class App : Application
     private SourceLists? _sources;
     private SourceChecker? _checker;
     private StartupService? _startup;
+    private Updates? _updates;
     private TrayService? _trayIcon;
     private MainWindow? _window;
     private FlyoutWindow? _flyout;
@@ -57,7 +58,8 @@ public partial class App : Application
         _wallpaper = _dryRun ? new DryRunWallpaper() : new WallpaperService();
         _rotation = new RotationService(store, picker, cache, _own, _wallpaper, TimeProvider.System);
 
-        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, ToggleFlyout, ShowWindow, Quit);
+        _updates = new Updates(store, (title, text) => _trayIcon!.Notify(title, text), Quit);
+        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, _updates, ToggleFlyout, ShowWindow, Quit);
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _dispatcher.TryEnqueue(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
         _wallpaper.Changed += OnDesktopChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -71,6 +73,10 @@ public partial class App : Application
         }
 
         Work.Run(_rotation.InitializeAsync);
+        if (!_dryRun)
+        {
+            _ = _updates.WatchAsync();
+        }
     }
 
     private void ShowWindow()
@@ -81,6 +87,7 @@ public partial class App : Application
         _window ??= new MainWindow(
             new RotationViewModel(_rotation!, WindowImageWidth),
             new SettingsViewModel(_rotation!, _sources!, _own!, _startup!),
+            _updates!,
             () => new SourcesViewModel(_rotation!, _sources!, _checker!));
         _window.Open();
     }
