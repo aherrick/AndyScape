@@ -70,10 +70,11 @@ public sealed partial class LocalPhotos : IDisposable
         PhotoFolder[] missing;
         lock (_gate)
         {
-            missing = [.. _scans.Where(s => s.Value.IsMissing && Directory.Exists(s.Key.Path)).Select(s => s.Key)];
+            missing = [.. _scans.Where(s => s.Value.IsMissing).Select(s => s.Key)];
         }
 
-        await Task.WhenAll(missing.Select(ScanAsync));
+        // Windows can take 20 seconds to give up on a network drive, and the window asks for the folders meanwhile.
+        await Task.WhenAll(missing.Where(f => Directory.Exists(f.Path)).Select(ScanAsync));
     }
 
     /// <summary>
