@@ -18,7 +18,7 @@ public enum Trouble
 public sealed class RotationService : IDisposable
 {
     private const int Ahead = 2;
-    private const int HistoryLength = 100;
+    private const int HistoryLength = 1000;
     private const int Attempts = 6;
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan[] Retries = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];

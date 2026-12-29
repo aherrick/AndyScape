@@ -36,45 +36,39 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
 
         // Chance alone would often show two of a kind in a row, so what's in use waits its turn, the latest longest.
         var recent = inUse.Select(p => p.Category).ToList();
-        var offered = false;
         foreach (var category in Shuffled(mix).OrderBy(recent.LastIndexOf))
         {
             if (category is null)
             {
                 if (await own.PickAsync(skip.Contains, history, cancellationToken) is { } photo)
                 {
-                    offered = true;
                     yield return photo;
                 }
 
                 continue;
             }
 
+            var hasNew = false;
             foreach (var source in InTurns(sources.For(category)))
             {
                 // A few from the same list, since some turn out not to suit a desktop.
                 var photos = await sources.GetAsync(source, cancellationToken);
                 foreach (var photo in Shuffled(photos.Where(IsNew)).Take(3))
                 {
-                    offered = true;
+                    hasNew = true;
                     yield return photo;
                 }
             }
-        }
 
-        // New photos that couldn't be fetched are worth waiting for. Only when there are none does it start again, with what
-        // was shown longest ago.
-        if (offered)
-        {
-            yield break;
-        }
-
-        var again = settings.Categories.SelectMany(sources.Known).Where(p => !skip.Contains(p.Id)).DistinctBy(p => p.Id).ToDictionary(p => p.Id);
-        foreach (var id in history)
-        {
-            if (again.TryGetValue(id, out var photo))
+            // New photos that couldn't be fetched are worth waiting for. Only when there are none does a category start again,
+            // with what was shown longest ago.
+            if (!hasNew)
             {
-                yield return photo;
+                var again = sources.Known(category).Where(p => !skip.Contains(p.Id)).DistinctBy(p => p.Id).ToDictionary(p => p.Id);
+                foreach (var id in history.Where(again.ContainsKey))
+                {
+                    yield return again[id];
+                }
             }
         }
     }

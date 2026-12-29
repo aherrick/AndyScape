@@ -400,6 +400,21 @@ public class RotationTests
     }
 
     [Fact]
+    public async Task ASmallCategory_KeepsItsShare_OnceAllItsPhotosWereShown()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space), new FakeSource("b", 3, Water));
+        await app.LaunchAndStartAsync();
+        var water = 0;
+        for (var i = 0; i < 30; i++)
+        {
+            await app.PassAsync(HalfHour);
+            water += app.Rotation.Current!.Category == Water ? 1 : 0;
+        }
+
+        Assert.InRange(water, 12, 18);
+    }
+
+    [Fact]
     public async Task PhotosDoNotRepeat_UntilAllWereShown_ThenTheOldestComesFirst()
     {
         var source = new FakeSource("a", 8, Water);
