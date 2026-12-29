@@ -53,6 +53,15 @@ public sealed record Photo
     /// <summary>Where the photo is when there's nothing at <see cref="ImageUrl"/>.</summary>
     public string? OtherImageUrl { get; init; }
 
+    /// <summary>A small copy, to see how bright the photo is without loading all of it. Null when its source has none.</summary>
+    public string? SmallImageUrl { get; init; }
+
+    /// <summary>From 0 for black to 100 for white. Null until it's been measured.</summary>
+    public int? Brightness { get; init; }
+
+    /// <summary>Chosen for being dark. If none was dark enough, this is the one that came closest.</summary>
+    public bool IsForNight { get; init; }
+
     public int Width { get; init; }
 
     public int Height { get; init; }

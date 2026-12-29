@@ -73,6 +73,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
             Credit = Text(item, "credit") ?? Text(item, "creator") ?? item.Elements().FirstOrDefault(e => e.Name.LocalName == "author")?.Elements().FirstOrDefault(e => e.Name.LocalName == "name")?.Value,
             PageUrl = page,
             ImageUrl = image,
+            SmallImageUrl = Address(source, (string?)item.Descendants().FirstOrDefault(e => e.Name.LocalName == "thumbnail")?.Attribute("url")),
         };
 
         // Observatories' originals can run to hundreds of megapixels, so there's a copy at 4000 pixels, but only of those.
@@ -84,12 +85,13 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
                 LicenseUrl = "https://creativecommons.org/licenses/by/4.0/",
                 ImageUrl = image.Replace("/screen/", "/publicationjpg/"),
                 OtherImageUrl = image.Replace("/screen/", "/large/"),
+                SmallImageUrl = image.Replace("/screen/", "/thumb300y/"),
             };
         }
 
         // Blogs show a copy with its size in the name, "lake-1024x683.jpg". The original is "lake.jpg".
         var original = SizeInName().Replace(image, "");
-        return original == image ? photo : photo with { ImageUrl = original, OtherImageUrl = image };
+        return original == image ? photo : photo with { ImageUrl = original, OtherImageUrl = image, SmallImageUrl = photo.SmallImageUrl ?? image };
     }
 
     // ESO and NOIRLab mix space with photos of their telescopes at night, so each of those goes where it belongs.

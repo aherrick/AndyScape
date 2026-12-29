@@ -114,13 +114,40 @@ public class SourceTests
         for (var i = 0; i < 10; i++)
         {
             List<string> asked = [];
-            await foreach (var photo in app.Picker.CandidatesAsync([], [], [], TestContext.Current.CancellationToken))
+            await foreach (var photo in app.Picker.CandidatesAsync([], [], [], false, TestContext.Current.CancellationToken))
             {
                 asked.Add(photo.Source);
             }
 
             Assert.Contains("small", asked.Distinct().Take(2));
         }
+    }
+
+    [Fact]
+    public async Task TheSlowestSite_DeliversInTheBackground_WhileThereAreOthers()
+    {
+        await using var app = new TestApp(new FakeSource("fast", 80, Water), new FakeSource("slow", 80, Water) { Kind = SourceKind.LibraryOfCongress });
+        app.Settings.Categories = [Water];
+        await app.LaunchAndStartAsync();
+        HashSet<string> waiting = [];
+        for (var i = 0; i < 15; i++)
+        {
+            waiting.UnionWith(app.Store.State.Upcoming.Select(p => p.Source));
+
+            // When none is ready, someone has to wait for the next one.
+            app.Store.State.Upcoming = [];
+            await app.Rotation.NextAsync();
+            Assert.Equal("fast", app.Rotation.Current!.Source);
+            await app.Rotation.Filling;
+        }
+
+        Assert.Contains("slow", waiting);
+
+        // It's still better than none.
+        app.Settings.SourcesOff = [app.Sources[0].All.Single().Id];
+        app.Store.State.Upcoming = [];
+        await app.Rotation.NextAsync();
+        Assert.Equal("slow", app.Rotation.Current!.Source);
     }
 
     [Fact]
@@ -205,11 +232,11 @@ public class SourceTests
             <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Image of the Day</title><item>
               <title>Dawn over the Andes</title><link>http://photos.example/dawn</link><dc:creator>Ann Lee</dc:creator>
               <description>&lt;p&gt;First light on the &lt;b&gt;highest&lt;/b&gt; peaks.&lt;/p&gt;</description>
-              <enclosure url="http://photos.example/dawn.jpg" length="1" type="image/jpeg"/>
+              <enclosure url="http://photos.example/dawn.jpg" length="1" type="image/jpeg"/><thumbnail xmlns="http://search.yahoo.com/mrss/" url="/small/dawn.jpg"/>
             </item></channel></rss>
             """)).Single();
         Assert.Equal(("Dawn over the Andes", "First light on the highest peaks.", "Ann Lee", "Image of the Day"), (photo.Title, photo.Description, photo.Credit, photo.Source));
-        Assert.Equal(("https://photos.example/dawn.jpg", "https://photos.example/dawn"), (photo.ImageUrl, photo.PageUrl));
+        Assert.Equal(("https://photos.example/dawn.jpg", "https://photos.example/small/dawn.jpg", "https://photos.example/dawn"), (photo.ImageUrl, photo.SmallImageUrl, photo.PageUrl));
     }
 
     [Fact]
@@ -242,6 +269,7 @@ public class SourceTests
         Assert.Equal(["Linked", "Resized"], photos.Select(p => p.Title));
         Assert.Equal(("https://photos.example/full/one.jpg", "https://photos.example/1", "Ann Lee"), (photos[0].ImageUrl, photos[0].PageUrl, photos[0].Credit));
         Assert.Equal(("https://photos.example/two.jpg", "https://photos.example/two-1024x683.jpg"), (photos[1].ImageUrl, photos[1].OtherImageUrl));
+        Assert.Equal((null, "https://photos.example/two-1024x683.jpg"), (photos[0].SmallImageUrl, photos[1].SmallImageUrl));
     }
 
     [Fact]
@@ -255,7 +283,8 @@ public class SourceTests
             </channel></rss>
             """;
         var photo = (await ReadAsync(feed, source)).Single();
-        Assert.Equal(("ESO", "CC BY 4.0", "https://cdn.eso.org/images/publicationjpg/one.jpg"), (photo.Source, photo.License, photo.ImageUrl));
+        Assert.Equal(("ESO", "CC BY 4.0"), (photo.Source, photo.License));
+        Assert.Equal(("https://cdn.eso.org/images/publicationjpg/one.jpg", "https://cdn.eso.org/images/thumb300y/one.jpg"), (photo.ImageUrl, photo.SmallImageUrl));
 
         // A user who adds the same feed gets all of it.
         Assert.Equal(2, (await ReadAsync(feed, source with { IsOwn = true })).Count);
@@ -268,12 +297,13 @@ public class SourceTests
     [InlineData("Earth Observation", "Taken by the crew.", false)]
     public async Task NasasPictures_AreOnlyUsedWhenTheyAreASinglePhoto(string title, string description, bool used)
     {
-        var json = $$"""{ "collection": { "items": [{ "data": [{ "nasa_id": "PIA1", "title": "{{title}}", "description": "{{description}}" }], "links": [{ "href": "https://images-assets.nasa.gov/image/PIA1/PIA1~large.jpg", "width": 1920, "height": 1280, "size": 1000 }] }] } }""";
+        var json = $$"""{ "collection": { "items": [{ "data": [{ "nasa_id": "PIA1", "title": "{{title}}", "description": "{{description}}" }], "links": [{ "href": "https://images-assets.nasa.gov/image/PIA1/PIA1~large.jpg", "width": 1920, "height": 1280, "size": 1000 }, { "href": "http://images-assets.nasa.gov/image/PIA1/PIA1~thumb.jpg", "rel": "preview" }] }] } }""";
         var source = new PhotoSource(Space, Nasa, "jupiter");
         Assert.Equal(used, (await ReadAsync(json, source)).Count == 1);
 
         // Whoever adds a search gets all it finds.
-        Assert.Single(await ReadAsync(json, source with { IsOwn = true }));
+        var photo = Assert.Single(await ReadAsync(json, source with { IsOwn = true }));
+        Assert.Equal("https://images-assets.nasa.gov/image/PIA1/PIA1~thumb.jpg", photo.SmallImageUrl);
     }
 
     [Theory]
@@ -286,6 +316,28 @@ public class SourceTests
         var json = $$"""{ "results": [{ "id": "http://www.loc.gov/item/1/", "title": "Canyon view, Arizona", "image_url": ["{{scan}}/full/{{copy}}/0/default.jpg#h={{height}}&w={{width}}"] }] }""";
         var photo = (await ReadAsync(json, new(Mountains, LibraryOfCongress, "canyon"))).SingleOrDefault();
         Assert.Equal((asked is null ? null : $"{scan}/full/{asked},/0/default.jpg", asked), (photo?.ImageUrl, photo?.Width));
+        Assert.Equal(asked is null ? null : $"{scan}/full/320,/0/default.jpg", photo?.SmallImageUrl);
+    }
+
+    [Theory]
+    [InlineData("https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Lake_Bondhus,_Norway.jpg/3840px-Lake_Bondhus,_Norway.jpg?utm_source=commons")]
+    [InlineData("https://upload.wikimedia.org/wikipedia/commons/1/1c/Lake_Bondhus,_Norway.jpg?utm_source=commons")] // no larger than that, so it's the original
+    public async Task PicturesOnCommons_ComeWithASmallCopy(string image)
+    {
+        var json = $$"""{ "query": { "pages": [{ "pageid": 1, "title": "File:Lake Bondhus, Norway.jpg", "imageinfo": [{ "mime": "image/jpeg", "thumburl": "{{image}}", "thumbwidth": 3840, "thumbheight": 2160 }] }] } }""";
+        var photo = (await ReadAsync(json, new(Water, Commons, "Featured pictures of lakes"))).Single();
+        Assert.Equal((image, "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1c/Lake_Bondhus,_Norway.jpg/250px-Lake_Bondhus,_Norway.jpg?utm_source=commons"), (photo.ImageUrl, photo.SmallImageUrl));
+    }
+
+    [Fact]
+    public async Task WordPressPhotos_ComeWithASmallCopy()
+    {
+        const string json = """
+            [{ "id": 1, "link": "https://wordpress.org/photos/photo/1/", "content": { "rendered": "<p>A turquoise lake.</p>" }, "_embedded": { "wp:featuredmedia": [{ "source_url": "https://pd.w.org/lake.jpg",
+              "media_details": { "width": 3000, "height": 2000, "filesize": 1000, "sizes": { "medium": { "source_url": "https://pd.w.org/lake-300x200.jpg" } } } }] } }]
+            """;
+        var photo = (await ReadAsync(json, new(Water, WordPress, "turquoise water"))).Single();
+        Assert.Equal(("https://pd.w.org/lake.jpg", "https://pd.w.org/lake-300x200.jpg"), (photo.ImageUrl, photo.SmallImageUrl));
     }
 
     [Theory]
@@ -379,8 +431,8 @@ public class SourceTests
     {
         var http = new HttpClient(new FakeInternet { Answer = _ => new HttpResponseMessage { Content = new StringContent(answer, Encoding.UTF8) } });
         source ??= new PhotoSource(Nature, Feed, "https://photos.example/feed") { IsOwn = true };
-        IPhotoProvider provider = source.Kind switch { Nasa => new NasaProvider(http), LibraryOfCongress => new LibraryOfCongressProvider(http), _ => new FeedProvider(http) };
-        return await provider.GetPhotosAsync(source, TestContext.Current.CancellationToken);
+        IPhotoProvider[] providers = [new CommonsProvider(http), new NasaProvider(http), new LibraryOfCongressProvider(http), new WordPressProvider(http), new FeedProvider(http)];
+        return await providers.Single(p => p.Kind == source.Kind).GetPhotosAsync(source, TestContext.Current.CancellationToken);
     }
 
     /// <summary>Adding a source to Nature, with answers made up by the test.</summary>

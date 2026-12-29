@@ -23,8 +23,8 @@ public sealed class RotationState
 
     public Photo? Current { get; set; }
 
-    /// <summary>Photos already on disk, next first.</summary>
-    public List<Photo> Upcoming { get; set; } = [];
+    /// <summary>Photos already on disk, next first. A change replaces the list, since several threads read it.</summary>
+    public IReadOnlyList<Photo> Upcoming { get; set; } = [];
 
     /// <summary>What Windows last reported as the background after a change of ours, or when the user resumed.</summary>
     public IReadOnlyList<string> Baseline { get; set; } = [];

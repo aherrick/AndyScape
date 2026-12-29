@@ -59,6 +59,7 @@ public sealed partial class WordPressProvider(HttpClient http) : IPhotoProvider
             LicenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/",
             PageUrl = photo.Text("link"),
             ImageUrl = url,
+            SmallImageUrl = full.Get("sizes").Get("medium").Get("source_url").Text(),
             Width = (int)width,
             Height = (int)height,
         };

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AndyScape.Models;
@@ -62,7 +63,7 @@ internal sealed class TestApp : IAsyncDisposable
 
         var http = new HttpClient(Internet);
         var own = new LocalPhotos();
-        Lists = new SourceLists(Store.Settings, _shipped, [new FakeProvider(Sources)], Path.Combine(Folder, "data", "Cache", "Sources"), Clock);
+        Lists = new SourceLists(Store.Settings, _shipped, [.. Enum.GetValues<SourceKind>().Select(kind => new FakeProvider(Sources, kind))], Path.Combine(Folder, "data", "Cache", "Sources"), Clock);
         Picker = new PhotoPicker(Store.Settings, Lists, own);
         Rotation = new RotationService(Store, Picker, new ImageCacheService(http, Images), own, Desktop, Clock);
         _runs.Add(Rotation);
@@ -90,6 +91,17 @@ internal sealed class TestApp : IAsyncDisposable
         }
 
         await Rotation.Filling;
+    }
+
+    /// <summary>Throws away every photo but the one showing, so the next one has to be downloaded.</summary>
+    public void DropReadyPhotos()
+    {
+        foreach (var file in Directory.GetFiles(Images).Where(f => f != Rotation.Current?.FilePath))
+        {
+            File.Delete(file);
+        }
+
+        Store.State.Upcoming = [];
     }
 
     public static async Task Until(Func<bool> condition)
@@ -126,7 +138,14 @@ internal sealed class FakeSource(string name, int count, params string[] categor
     /// <summary>Several can be on the same site.</summary>
     public string? Site { get; init; }
 
-    public IEnumerable<PhotoSource> All => categories.Select(c => new PhotoSource(c, SourceKind.Feed, $"https://{Site ?? name}.example/{name}", name));
+    /// <summary>How bright each photo is, from 0 to 100. Without it, nobody cares.</summary>
+    public Func<int, int>? Brightness { get; init; }
+
+    public bool HasSmallCopies { get; init; } = true;
+
+    public SourceKind Kind { get; init; } = SourceKind.Feed;
+
+    public IEnumerable<PhotoSource> All => categories.Select(c => new PhotoSource(c, Kind, $"https://{Site ?? name}.example/{name}", name));
 
     public int Requests { get; private set; }
 
@@ -143,14 +162,15 @@ internal sealed class FakeSource(string name, int count, params string[] categor
                 Source = name,
                 Category = category,
                 Title = $"{category} photo {i}",
-                ImageUrl = $"https://pd.w.org/{name}-{category}-{i}.jpg",
+                ImageUrl = $"https://pd.w.org/{name}-{category}-{i}.jpg?{Brightness?.Invoke(i)}",
+                SmallImageUrl = Brightness is null || !HasSmallCopies ? null : $"https://pd.w.org/small/{name}-{category}-{i}.jpg?{Brightness(i)}",
             })]);
     }
 }
 
-internal sealed class FakeProvider(List<FakeSource> sources) : IPhotoProvider
+internal sealed class FakeProvider(List<FakeSource> sources, SourceKind kind) : IPhotoProvider
 {
-    public SourceKind Kind => SourceKind.Feed;
+    public SourceKind Kind => kind;
 
     public string PageFor(PhotoSource source) => source.Query;
 
@@ -158,18 +178,26 @@ internal sealed class FakeProvider(List<FakeSource> sources) : IPhotoProvider
         sources.Single(s => s.All.Any(a => a.Query == source.Query)).GetPhotosAsync(source.Category);
 }
 
-/// <summary>Serves the same good JPEG for every photo, unless told otherwise.</summary>
+/// <summary>Serves the same good JPEG for every photo, unless told otherwise. If the address ends in a brightness, it's that bright.</summary>
 internal sealed class FakeInternet : HttpMessageHandler
 {
     public bool IsDown { get; set; }
 
     public int Downloads { get; private set; }
 
+    /// <summary>How many of them were of small copies.</summary>
+    public int SmallDownloads { get; private set; }
+
     /// <summary>Changes the answer for some addresses.</summary>
     public Func<Uri, HttpResponseMessage?> Answer { get; set; } = _ => null;
 
-    /// <summary>Holds every download until it completes.</summary>
+    /// <summary>Holds every download until it completes, or only those from some addresses.</summary>
     public Task Hold { get; set; } = Task.CompletedTask;
+
+    public Func<Uri, bool> IsHeld { get; set; } = _ => true;
+
+    /// <summary>How many downloads were held so far.</summary>
+    public int Held { get; private set; }
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -178,9 +206,18 @@ internal sealed class FakeInternet : HttpMessageHandler
             throw new HttpRequestException("No such host is known.");
         }
 
-        await Hold.WaitAsync(cancellationToken);
+        var url = request.RequestUri!;
+        if (!Hold.IsCompleted && IsHeld(url))
+        {
+            Held++;
+            await Hold.WaitAsync(cancellationToken);
+        }
+
+        var isSmall = url.AbsolutePath.StartsWith("/small/");
         Downloads++;
-        var response = Answer(request.RequestUri!) ?? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(await Jpeg.WallpaperAsync()) };
+        SmallDownloads += isSmall ? 1 : 0;
+        var photo = !int.TryParse(url.Query.TrimStart('?'), out var brightness) ? Jpeg.WallpaperAsync() : Jpeg.PlainAsync(brightness, isSmall);
+        var response = Answer(url) ?? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(await photo) };
         response.RequestMessage ??= request;
         return response;
     }
@@ -269,15 +306,20 @@ internal sealed class FakeDesktop : IWallpaperService
 internal static class Jpeg
 {
     private static readonly Lazy<Task<byte[]>> Wallpaper = new(() => CreateAsync(1920, 1080));
+    private static readonly ConcurrentDictionary<(int Brightness, bool IsSmall), Lazy<Task<byte[]>>> Plain = [];
 
     public static Task<byte[]> WallpaperAsync() => Wallpaper.Value;
 
-    public static async Task<byte[]> CreateAsync(int width, int height, string? credit = null)
+    /// <summary>The same gray all over, from 0 for black to 100 for white.</summary>
+    public static Task<byte[]> PlainAsync(int brightness, bool isSmall = false) =>
+        Plain.GetOrAdd((brightness, isSmall), key => new(() => key.IsSmall ? CreateAsync(320, 180, null, key.Brightness) : CreateAsync(1920, 1080, null, key.Brightness))).Value;
+
+    public static async Task<byte[]> CreateAsync(int width, int height, string? credit = null, int? brightness = null)
     {
         var pixels = new byte[width * height * 4];
         for (var i = 0; i < pixels.Length; i++)
         {
-            pixels[i] = (byte)(i / 4 % width * 255 / width);
+            pixels[i] = (byte)(brightness * 255 / 100 ?? i / 4 % width * 255 / width);
         }
 
         using var stream = new InMemoryRandomAccessStream();

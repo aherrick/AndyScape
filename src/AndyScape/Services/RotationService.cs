@@ -17,10 +17,13 @@ public enum Trouble
 /// </summary>
 public sealed class RotationService : IDisposable
 {
+    /// <summary>The hours when day and night begin.</summary>
+    public const int Morning = 7, Evening = 19;
+
     private const int Ahead = 2;
     private const int HistoryLength = 1000;
     private const int Attempts = 6;
-    private static readonly TimeSpan Budget = TimeSpan.FromSeconds(45);
+    private const int Tries = 30;
     private static readonly TimeSpan[] Retries = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
 
     private readonly SettingsService _store;
@@ -33,9 +36,11 @@ public sealed class RotationService : IDisposable
     private readonly SemaphoreSlim _changing = new(1, 1);
     private readonly SemaphoreSlim _downloading = new(1, 1);
     private readonly SemaphoreSlim _locking = new(1, 1);
-    private readonly Lock _fillGate = new();
+    private readonly Lock _filling = new();
     private CancellationTokenSource _work = new();
+    private CancellationTokenSource _search = new();
     private Task _fill = Task.CompletedTask;
+    private bool _fillsNext;
     private Task _follow = Task.CompletedTask;
     private ITimer? _timer;
     private int _failures;
@@ -85,21 +90,22 @@ public sealed class RotationService : IDisposable
 
     private bool IsRotating => State.Started && State.Pause == PauseReason.None;
 
+    /// <summary>Only dark photos are wanted right now.</summary>
+    private bool IsNight => Settings.DarkAtNight && _clock.GetLocalNow().Hour is < Morning or >= Evening;
+
     /// <summary>Picks up where the last run left off. A change missed meanwhile happens once, now.</summary>
     public async Task InitializeAsync()
     {
         await _own.SetFoldersAsync(Settings.Folders);
-        State.Upcoming.RemoveAll(p => !File.Exists(p.FilePath) || !_picker.Suits(p));
+        State.Upcoming = [.. State.Upcoming.Where(p => File.Exists(p.FilePath) && _picker.Suits(p))];
         if (!State.Started && !File.Exists(State.Current?.FilePath))
         {
             State.Current = null;
-            await ChangeAsync(scheduled: false);
+            await ChangeAsync();
             return;
         }
 
-        await DesktopChangedAsync();
-        SetTimer();
-        Fill();
+        await WakeAsync();
         if (State.LockScreen is "")
         {
             // Up to version 1.0.4 the lock screen was left alone, so after an update it doesn't have the photo yet.
@@ -134,14 +140,14 @@ public sealed class RotationService : IDisposable
     }
 
     /// <summary>The next photo: on the desktop once started, before that only in the preview.</summary>
-    public Task NextAsync() => IsBusy ? Task.CompletedTask : ChangeAsync(scheduled: false);
+    public Task NextAsync() => IsBusy ? Task.CompletedTask : ChangeAsync();
 
     /// <summary>Never shows a photo again. If it's the one showing, the next one comes right away.</summary>
     public Task HideAsync(Photo photo)
     {
         Settings.Hidden = [.. Settings.Hidden.Union([photo.Id])];
         _store.SaveSettings();
-        return IsBusy || photo.Id != State.Current?.Id ? Task.CompletedTask : Task.Run(() => ChangeAsync(scheduled: false));
+        return IsBusy || photo.Id != State.Current?.Id ? Task.CompletedTask : Task.Run(() => ChangeAsync());
     }
 
     public async Task PauseAsync()
@@ -155,7 +161,10 @@ public sealed class RotationService : IDisposable
         });
     }
 
-    /// <summary>Keeps what's on the desktop, whoever chose it, for one full interval.</summary>
+    /// <summary>
+    /// Keeps what's on the desktop, whoever chose it, for one full interval. Only a photo of ours that's too light for the night
+    /// makes way.
+    /// </summary>
     public async Task ResumeAsync()
     {
         await UpdateAsync(() =>
@@ -166,7 +175,7 @@ public sealed class RotationService : IDisposable
             Problem = null;
             Schedule(Interval);
         });
-        Fill();
+        await FollowNightAsync();
     }
 
     public Task SetIntervalAsync(int minutes)
@@ -179,6 +188,21 @@ public sealed class RotationService : IDisposable
             {
                 Schedule(Interval);
             }
+        });
+    }
+
+    /// <summary>
+    /// Only dark photos at night, or any at all times. If it's night and the one showing is too light, the next one comes right
+    /// away.
+    /// </summary>
+    public Task SetDarkAtNightAsync(bool on)
+    {
+        Settings.DarkAtNight = on;
+        _store.SaveSettings();
+        return Task.Run(async () =>
+        {
+            await UpdateAsync(() => Schedule(Interval));
+            await FollowNightAsync();
         });
     }
 
@@ -221,6 +245,7 @@ public sealed class RotationService : IDisposable
     {
         await DesktopChangedAsync();
         await UpdateAsync(SetTimer);
+        await FollowNightAsync();
     }
 
     /// <summary>The internet is back: catch up if a change was waiting for it.</summary>
@@ -233,7 +258,7 @@ public sealed class RotationService : IDisposable
 
         if (!State.Started && State.Current is null && !IsBusy)
         {
-            return ChangeAsync(scheduled: false);
+            return ChangeAsync();
         }
 
         Fill();
@@ -290,20 +315,36 @@ public sealed class RotationService : IDisposable
 
     private IEnumerable<Photo> InUse => State.Upcoming.Prepend(State.Current).OfType<Photo>();
 
-    private async Task ChangeAsync(bool scheduled)
+    /// <summary>
+    /// The photo showing is too light for the night. A background the user chose and kept isn't one of ours, so it stays until
+    /// the next change.
+    /// </summary>
+    private bool IsTooLight => IsNight && State.Pause == PauseReason.None && State.Current is { } photo && !IsDark(photo) && (!State.Started || IsShowing);
+
+    /// <summary>The current photo is on the desktop, rather than one the user chose and wanted to keep.</summary>
+    private bool IsShowing => State.Baseline.Any(p => IsSame(p, State.Current?.FilePath));
+
+    /// <summary>The timer went off, so it's time for the next photo, unless something came up.</summary>
+    private bool IsDue()
+    {
+        // Timers are often a few milliseconds early, or Next was clicked just now. Then it's set again for the rest.
+        if (_clock.GetUtcNow() < State.NextChangeUtc)
+        {
+            SetTimer();
+            return false;
+        }
+
+        // By now, the rotation may have been paused.
+        return IsRotating && !PauseIfDesktopChanged();
+    }
+
+    /// <param name="when">Asked when it's this change's turn. Without it, the change is what the user wants in any case.</param>
+    private async Task ChangeAsync(Func<bool>? when = null)
     {
         await _changing.WaitAsync();
         try
         {
-            // Timers are often a few milliseconds early, or Next was clicked just now. Then it's set again for the rest.
-            if (scheduled && _clock.GetUtcNow() < State.NextChangeUtc)
-            {
-                SetTimer();
-                return;
-            }
-
-            // By the time it's the timer's turn, the rotation may have been paused.
-            if (scheduled && (!IsRotating || PauseIfDesktopChanged()))
+            if (when?.Invoke() == false)
             {
                 return;
             }
@@ -327,7 +368,7 @@ public sealed class RotationService : IDisposable
             if (State.Started && !await ApplyAsync(photo))
             {
                 // To the back of the line, in case it's this photo that Windows has trouble with.
-                State.Upcoming.Add(photo);
+                State.Upcoming = [.. State.Upcoming, photo];
                 Schedule(Interval);
                 return;
             }
@@ -359,15 +400,29 @@ public sealed class RotationService : IDisposable
         }
     }
 
+    /// <summary>It may be night by now. If the photo showing is too light for that, the next one comes.</summary>
+    private async Task FollowNightAsync()
+    {
+        if (IsTooLight)
+        {
+            // Asked again when it's this one's turn, since Windows often reports waking up more than once.
+            await ChangeAsync(() => IsTooLight && !PauseIfDesktopChanged());
+        }
+        else
+        {
+            Fill();
+        }
+    }
+
     private async Task FollowMixAsync()
     {
         await _own.SetFoldersAsync(Settings.Folders);
-        await UpdateAsync(() => State.Upcoming.RemoveAll(p => !_picker.Suits(p)));
+        await UpdateAsync(() => State.Upcoming = [.. State.Upcoming.Where(_picker.Suits)]);
 
         // A preview that no longer belongs is replaced. If there was no photo at all, there may be one now.
         if (!State.Started && (State.Current is { } preview ? !_picker.Suits(preview) : !IsBusy))
         {
-            await ChangeAsync(scheduled: false);
+            await ChangeAsync();
         }
         else
         {
@@ -379,22 +434,22 @@ public sealed class RotationService : IDisposable
     {
         while (State.Upcoming is [var ready, ..])
         {
-            State.Upcoming.RemoveAt(0);
-            if (File.Exists(ready.FilePath) && _picker.Suits(ready))
+            State.Upcoming = [.. State.Upcoming.Skip(1)];
+            if (File.Exists(ready.FilePath) && Suits(ready))
             {
                 return ready;
             }
         }
 
-        // The mix may change while a photo downloads, so check again before using it.
+        // What's wanted may change while a photo downloads, so check again before using it.
         for (var tries = 0; tries < 3; tries++)
         {
-            if (await PrepareAsync(stop) is not { } photo)
+            if (await PrepareAsync(isAwaited: true, stop) is not { } photo)
             {
                 return null;
             }
 
-            if (_picker.Suits(photo))
+            if (Suits(photo))
             {
                 return photo;
             }
@@ -403,12 +458,34 @@ public sealed class RotationService : IDisposable
         return null;
     }
 
+    private static bool IsDark(Photo photo) => photo.IsForNight || Brightness.IsDark(photo.Brightness);
+
+    /// <summary>
+    /// Whether a photo may come next, which can have changed since it was picked. Dark ones picked for the night aren't for the
+    /// day.
+    /// </summary>
+    private bool Suits(Photo photo) => _picker.Suits(photo) && (IsNight ? IsDark(photo) : !photo.IsForNight);
+
     /// <summary>Finds a photo that hasn't been shown lately and puts it on disk. Null when none could be had in time.</summary>
-    private async Task<Photo?> PrepareAsync(CancellationToken stop)
+    /// <param name="isAwaited">The photo is wanted now, rather than for later.</param>
+    /// <param name="stop">Ends it at once.</param>
+    private async Task<Photo?> PrepareAsync(bool isAwaited, CancellationToken stop)
     {
         try
         {
-            await _downloading.WaitAsync(stop);
+            if (isAwaited)
+            {
+                // What's loading in the background makes way, and so does what was next in line. It goes on after the change.
+                do
+                {
+                    await _search.CancelAsync();
+                }
+                while (!await _downloading.WaitAsync(100, stop));
+            }
+            else
+            {
+                await _downloading.WaitAsync(stop);
+            }
         }
         catch (OperationCanceledException)
         {
@@ -417,35 +494,19 @@ public sealed class RotationService : IDisposable
 
         try
         {
-            using var time = new CancellationTokenSource(Budget, _clock);
-            using var either = CancellationTokenSource.CreateLinkedTokenSource(stop, time.Token);
-            if (State.Current is null && _store.History.Count == 0 && Settings.Categories.Contains(PhotoCategory.Space)
-                && await _cache.DownloadAsync(NasaProvider.FirstPhoto, either.Token) is { } first)
+            _search = new CancellationTokenSource();
+
+            // Some sites can take half a minute for each answer, which only matters if someone is waiting.
+            using var time = new CancellationTokenSource(isAwaited ? TimeSpan.FromSeconds(45) : TimeSpan.FromMinutes(5), _clock);
+            using var any = CancellationTokenSource.CreateLinkedTokenSource(stop, time.Token, _search.Token);
+            if (State.Current is null && _store.History.Count == 0 && Suits(NasaProvider.FirstPhoto)
+                && await _cache.DownloadAsync(NasaProvider.FirstPhoto, any.Token) is { } first)
             {
                 return first;
             }
 
-            var failures = 0;
-            await foreach (var candidate in _picker.CandidatesAsync([.. InUse], _cache.Unusable, [.. _store.History], either.Token))
-            {
-                if (candidate.IsOwn)
-                {
-                    return candidate;
-                }
-
-                if (await _cache.DownloadAsync(candidate, either.Token) is { } ready)
-                {
-                    return ready;
-                }
-
-                // A photo of the wrong shape costs a moment. Several real failures mean the internet is the trouble.
-                if (!_cache.Unusable.Contains(candidate.Id) && ++failures == Attempts)
-                {
-                    break;
-                }
-            }
-
-            return null;
+            var isNight = IsNight;
+            return await FindAsync(isNight, isAwaited, any.Token) is { } photo ? photo with { IsForNight = isNight } : null;
         }
         catch (OperationCanceledException)
         {
@@ -457,15 +518,72 @@ public sealed class RotationService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Any photo by day, and a dark one at night. Some mixes have few of those, such as tropical beaches, so after a number of
+    /// tries it's the one that came closest.
+    /// </summary>
+    private async Task<Photo?> FindAsync(bool isNight, bool isAwaited, CancellationToken cancellationToken)
+    {
+        IAsyncEnumerable<Photo> Candidates(IEnumerable<string> unusable) => _picker.CandidatesAsync([.. InUse], unusable, [.. _store.History], isAwaited, cancellationToken);
+
+        // Those already known to be too light come last, for when there's nothing else.
+        var candidates = isNight ? Candidates(_cache.UnusableAtNight).Concat(Candidates(_cache.Unusable)).DistinctBy(p => p.Id) : Candidates(_cache.Unusable);
+        var failures = 0;
+        List<Photo> light = [];
+        await foreach (var candidate in candidates)
+        {
+            // The user's own cost nothing to measure. For others that takes a small download, so only if it matters.
+            var photo = isNight || candidate.IsOwn ? await _cache.MeasureAsync(candidate, cancellationToken) : candidate;
+            if (isNight && photo is not null && !Brightness.IsDark(photo.Brightness))
+            {
+                light.Add(photo);
+                if (light.Count == Tries)
+                {
+                    break;
+                }
+            }
+            else if (photo is not null && await _cache.DownloadAsync(photo, cancellationToken) is { } ready)
+            {
+                return ready;
+            }
+            else if (!_cache.Unusable.Contains(candidate.Id) && ++failures == Attempts)
+            {
+                // A photo of the wrong shape costs a moment. Several real failures mean the internet is the trouble.
+                return null;
+            }
+        }
+
+        foreach (var closest in light.OrderBy(p => p.Brightness))
+        {
+            if (await _cache.DownloadAsync(closest, cancellationToken) is { } ready)
+            {
+                return ready;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Tops up the photos waiting, in the background. Does nothing once enough are ready.</summary>
     private void Fill()
     {
-        lock (_fillGate)
+        lock (_filling)
         {
-            if (_fill.IsCompleted && State.Pause == PauseReason.None)
+            // One that hasn't begun will do. One that has may not notice what's missing now.
+            if (State.Pause == PauseReason.None && !_fillsNext)
             {
-                var stop = _work.Token;
-                _fill = Task.Run(() => FillAsync(stop));
+                _fillsNext = true;
+                var (before, stop) = (_fill, _work.Token);
+                _fill = Task.Run(async () =>
+                {
+                    await before;
+                    lock (_filling)
+                    {
+                        _fillsNext = false;
+                    }
+
+                    await FillAsync(stop);
+                });
             }
         }
     }
@@ -484,9 +602,9 @@ public sealed class RotationService : IDisposable
 
     private async Task FillUpAsync(CancellationToken stop)
     {
-        while (State.Upcoming.Count < Ahead && !stop.IsCancellationRequested)
+        while (State.Upcoming.Count(Suits) < Ahead && !stop.IsCancellationRequested)
         {
-            if (await PrepareAsync(stop) is not { } photo)
+            if (await PrepareAsync(isAwaited: false, stop) is not { } photo)
             {
                 break;
             }
@@ -495,13 +613,13 @@ public sealed class RotationService : IDisposable
             await UpdateAsync(() =>
             {
                 // Something else may have become current or been switched off while this one downloaded.
-                if (!stop.IsCancellationRequested && _picker.Suits(photo) && photo.Id != State.Current?.Id && State.Upcoming.All(p => p.Id != photo.Id))
+                if (!stop.IsCancellationRequested && Suits(photo) && photo.Id != State.Current?.Id && State.Upcoming.All(p => p.Id != photo.Id))
                 {
-                    State.Upcoming.Add(photo);
+                    State.Upcoming = [.. State.Upcoming, photo];
                     added = true;
                 }
             });
-            if (!added && _picker.Suits(photo))
+            if (!added && Suits(photo))
             {
                 break;
             }
@@ -610,7 +728,7 @@ public sealed class RotationService : IDisposable
     /// The virtual desktop in front still has an earlier background. After a resume that's fine until the next change, since
     /// the user's own choice is being kept.
     /// </summary>
-    private bool IsBehind() => State.Baseline.Any(p => IsSame(p, State.Current?.FilePath)) && FindNew().Any(IsOnAnotherDesktop);
+    private bool IsBehind() => IsShowing && FindNew().Any(IsOnAnotherDesktop);
 
     /// <summary>What's on the desktop now but wasn't after our last change.</summary>
     private string[] FindNew() =>
@@ -627,6 +745,16 @@ public sealed class RotationService : IDisposable
         SetTimer();
     }
 
+    /// <summary>When the next day or night begins, by the clocks here.</summary>
+    private DateTimeOffset NextDayOrNight()
+    {
+        var now = _clock.GetLocalNow();
+        var next = now.Date.AddHours(now.Hour < Morning ? Morning : now.Hour < Evening ? Evening : Morning + 24);
+
+        // Twice a year, the clocks change before that.
+        return new DateTimeOffset(next, _clock.LocalTimeZone.GetUtcOffset(next)).ToUniversalTime();
+    }
+
     private void SetTimer()
     {
         _timer?.Dispose();
@@ -638,10 +766,17 @@ public sealed class RotationService : IDisposable
             if (next - now > longest)
             {
                 // The clock was set back in the meantime, perhaps by years.
-                State.NextChangeUtc = next = now + longest;
+                next = now + longest;
             }
 
-            _timer = _clock.CreateTimer(_ => _ = ChangeAsync(scheduled: true), null, next > now ? next - now : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
+            if (Settings.DarkAtNight && NextDayOrNight() < next)
+            {
+                // The night gets a dark photo and the day any, even if they change only once a day.
+                next = NextDayOrNight();
+            }
+
+            State.NextChangeUtc = next;
+            _timer = _clock.CreateTimer(_ => _ = ChangeAsync(IsDue), null, next > now ? next - now : TimeSpan.Zero, Timeout.InfiniteTimeSpan);
         }
     }
 

@@ -5,6 +5,9 @@ public sealed class Settings
 {
     public int IntervalMinutes { get; set; } = 30;
 
+    /// <summary>Only dark photos from 7 PM to 7 AM.</summary>
+    public bool DarkAtNight { get; set; }
+
     /// <summary>The categories switched on, the user's own among them.</summary>
     public IReadOnlyList<string> Categories { get; set; } = PhotoCategory.Shipped;
 

@@ -87,6 +87,7 @@ public sealed partial class CommonsProvider(HttpClient http) : IPhotoProvider
             LicenseUrl = Detail("LicenseUrl"),
             PageUrl = info.Text("descriptionurl"),
             ImageUrl = url,
+            SmallImageUrl = Original().Replace(url, "$1/thumb/$2/250px-$3").Replace($"/{PhotoRules.PreferredWidth}px-", "/250px-"),
             Width = (int)width,
             Height = (int)height,
         };
@@ -96,6 +97,10 @@ public sealed partial class CommonsProvider(HttpClient http) : IPhotoProvider
         PhotoRules.LooksScenic(title) && !(category == PhotoCategory.Earth ? Astronauts() : NotAView()).IsMatch(subjects)
         && (category != PhotoCategory.Tropical || Tropics().IsMatch($"{title} {description} {subjects}"))
         && (category != PhotoCategory.NightSky || !FromSpace().IsMatch(subjects));
+
+    // ".../commons/1/1c/Lake.jpg", whose copies are at ".../commons/thumb/1/1c/Lake.jpg/250px-Lake.jpg".
+    [GeneratedRegex(@"(/commons)/(\w/\w\w/([^/?]+))")]
+    private static partial Regex Original();
 
     // Commons sorts every file under many subjects, which give away the paintings, animals and crowds among the views.
     [GeneratedRegex(@"paintings?\b|\bdrawings?|engravings?|google art project|\bmaps?\b|\bmontages?|\bcollages?|\bbirds?\b|\bmammal|\bfish(es)?\b|\bfishers|\bpeople\b|\bwomen\b|\bmen\b|\bchildren\b|portraits?|nuclear|\binteriors?\b|locomotive|\btrains?\b|automobiles?|\bvehicles?\b|\bships?\b|\banimals?\b|\bhorses?\b|black and white photograph", RegexOptions.IgnoreCase)]

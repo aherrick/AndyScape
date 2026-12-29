@@ -61,6 +61,7 @@ public sealed partial class NasaProvider(HttpClient http) : IPhotoProvider
             Credit = credit.Contains("NASA", StringComparison.OrdinalIgnoreCase) ? credit : credit.Length > 0 ? "NASA, " + credit : "NASA",
             PageUrl = "https://images.nasa.gov/details/" + Uri.EscapeDataString(id),
             ImageUrl = url.Replace("http://", "https://"),
+            SmallImageUrl = item.Items("links").FirstOrDefault(l => l.Text("rel") == "preview").Text("href")?.Replace("http://", "https://"),
             Width = (int)link.Number("width"),
             Height = (int)link.Number("height"),
         };

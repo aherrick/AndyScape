@@ -64,6 +64,7 @@ public sealed partial class LibraryOfCongressProvider(HttpClient http) : IPhotoP
             License = "Public domain",
             PageUrl = id.Replace("http://", "https://"),
             ImageUrl = $"{copy.Groups["scan"].Value}/full/{width},/0/default.jpg",
+            SmallImageUrl = $"{copy.Groups["scan"].Value}/full/320,/0/default.jpg",
             Width = width,
             Height = height,
         };

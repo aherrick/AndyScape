@@ -151,12 +151,61 @@ public class RotationTests
     }
 
     [Fact]
+    public async Task Next_DoesNotWaitForWhatLoadsInTheBackground()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+
+        // The two that were ready are used up, and the site doesn't answer.
+        app.Internet.Hold = new TaskCompletionSource().Task;
+        await app.Rotation.NextAsync();
+        await app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Internet.Held == 1);
+
+        app.Internet.Hold = Task.CompletedTask;
+        await app.Rotation.NextAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal((4, null), (app.Desktop.Applied.Count, app.Rotation.Problem));
+        await app.Rotation.Filling;
+        Assert.Equal(2, app.Store.State.Upcoming.Count);
+    }
+
+    [Fact]
+    public async Task ASiteThatDoesNotAnswer_EndsAChangeAfter45Seconds()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        app.DropReadyPhotos();
+        app.Internet.Hold = new TaskCompletionSource().Task;
+        var next = app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Internet.Held == 1);
+        app.Clock.Advance(TimeSpan.FromSeconds(45));
+        await next.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal((1, Trouble.NoPhoto), (app.Desktop.Applied.Count, app.Rotation.Problem));
+    }
+
+    [Fact]
+    public async Task InTheBackground_ASlowSiteHasMoreTime()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+        var answer = new TaskCompletionSource();
+        app.Internet.Hold = answer.Task;
+        await app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Internet.Held == 1);
+        app.Clock.Advance(TimeSpan.FromMinutes(4));
+        app.Internet.Hold = Task.CompletedTask;
+        answer.SetResult();
+        await app.Rotation.Filling;
+        Assert.Equal(2, app.Store.State.Upcoming.Count);
+    }
+
+    [Fact]
     public async Task ClickingNextRepeatedlyDuringADownload_ChangesOnce()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         await app.LaunchAndStartAsync();
         await app.Rotation.PauseAsync();
-        app.Store.State.Upcoming.Clear();
+        app.DropReadyPhotos();
         var release = new TaskCompletionSource();
         app.Internet.Hold = release.Task;
 
@@ -194,7 +243,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         await app.LaunchAndStartAsync();
-        app.Store.State.Upcoming.Clear();
+        app.DropReadyPhotos();
         app.Internet.Hold = new TaskCompletionSource().Task;
 
         var next = app.Rotation.NextAsync();
@@ -315,7 +364,7 @@ public class RotationTests
         app.Settings.Categories = [Space];
         await app.LaunchAndStartAsync();
         await app.Rotation.PauseAsync();
-        app.Store.State.Upcoming.Clear();
+        app.DropReadyPhotos();
         var release = new TaskCompletionSource();
         app.Internet.Hold = release.Task;
 
@@ -325,6 +374,39 @@ public class RotationTests
         release.SetResult();
         await Task.WhenAll(next, change);
         Assert.Equal(Water, app.Rotation.Current!.Category);
+    }
+
+    [Fact]
+    public async Task WhatLoadsInTheBackground_KeepsNobodyWaiting_EvenIfItIsNextInLine()
+    {
+        await using var app = new TestApp(new FakeSource("fast", 200, Space, Water), new FakeSource("slow", 200, Water) { Kind = SourceKind.LibraryOfCongress });
+        await app.LaunchAndStartAsync();
+        for (var i = 0; i < 8; i++)
+        {
+            await app.Rotation.SetMixAsync(s => s.Categories = [Space]);
+            await app.Rotation.Filling;
+            app.DropReadyPhotos();
+            TaskCompletionSource first = new(), slow = new();
+            (app.Internet.Hold, app.Internet.IsHeld) = (first.Task, _ => true);
+            var held = app.Internet.Held;
+            List<Task> work = [app.Rotation.NextAsync()];
+            await TestApp.Until(() => app.Internet.Held > held);
+
+            // While that one loads, its category is switched off, so it takes another. By then the background is next in line.
+            work.Add(app.Rotation.ReconnectedAsync());
+            work.Add(app.Rotation.SetMixAsync(s => s.Categories = [Water]));
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+
+            // The background may ask the slow site, which doesn't answer.
+            (app.Internet.Hold, app.Internet.IsHeld) = (slow.Task, url => url.AbsolutePath.Contains("slow"));
+            first.SetResult();
+            await Task.WhenAll(work).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+            Assert.Equal(Water, app.Rotation.Current!.Category);
+
+            app.Internet.Hold = Task.CompletedTask;
+            slow.SetResult();
+            await app.Rotation.Filling;
+        }
     }
 
     [Fact]

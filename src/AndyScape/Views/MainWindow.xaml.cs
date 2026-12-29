@@ -14,7 +14,7 @@ namespace AndyScape.Views;
 public sealed partial class MainWindow : Window
 {
     private const int StartWidth = 700;
-    private const int StartHeight = 772;
+    private const int StartHeight = 816;
 
     private readonly Func<SourcesViewModel> _openSources;
 

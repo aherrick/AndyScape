@@ -17,6 +17,7 @@ public sealed class ImageCacheService
     private readonly HttpClient _http;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, bool> _unusable = [];
+    private readonly ConcurrentDictionary<string, int> _brightness = [];
 
     public ImageCacheService(HttpClient http, string folder)
     {
@@ -31,9 +32,48 @@ public sealed class ImageCacheService
     /// <summary>Photos that don't exist or don't suit a desktop, so there's no point in trying them again.</summary>
     public ICollection<string> Unusable => _unusable.Keys;
 
+    /// <summary>Those, and the ones already known to be too light for the night.</summary>
+    public IEnumerable<string> UnusableAtNight => Unusable.Concat(_brightness.Where(b => !Brightness.IsDark(b.Value)).Select(b => b.Key));
+
+    /// <summary>The photo with its brightness. A small copy is enough for that. Null when the photo can't be had.</summary>
+    public async Task<Photo?> MeasureAsync(Photo photo, CancellationToken cancellationToken)
+    {
+        if (_brightness.TryGetValue(photo.Id, out var known))
+        {
+            return photo with { Brightness = known };
+        }
+
+        if (photo.IsOwn || photo.SmallImageUrl is not null)
+        {
+            try
+            {
+                await using Stream picture = photo.IsOwn ? File.OpenRead(photo.FilePath!) : new MemoryStream(await _http.GetByteArrayAsync(photo.SmallImageUrl, cancellationToken));
+                var brightness = await Brightness.MeasureAsync(await BitmapDecoder.CreateAsync(picture.AsRandomAccessStream()));
+                _brightness[photo.Id] = brightness;
+                return photo with { Brightness = brightness };
+            }
+            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+            {
+                Log.Write($"{photo.Id} couldn't be measured: {e.Message}");
+                if (photo.IsOwn)
+                {
+                    _unusable[photo.Id] = true;
+                    return null;
+                }
+            }
+        }
+
+        return await DownloadAsync(photo, cancellationToken);
+    }
+
     /// <summary>The photo with its file on disk, or null when it can't be fetched or wouldn't make a wallpaper.</summary>
     public async Task<Photo?> DownloadAsync(Photo photo, CancellationToken cancellationToken)
     {
+        if (photo.IsOwn)
+        {
+            return photo;
+        }
+
         // Under another name until it's checked, so a partial download can never become the wallpaper.
         var path = Path.Combine(_folder, FileNames.For(photo.Id) + ".jpg");
         var part = Path.Combine(_folder, Guid.NewGuid().ToString("N") + ".part");
@@ -57,7 +97,7 @@ public sealed class ImageCacheService
                 File.Move(part, path, overwrite: true);
             }
 
-            return ready with { FilePath = path };
+            return ready with { FilePath = path, Brightness = _brightness.GetOrAdd(photo.Id, ready.Brightness!.Value) };
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
@@ -148,14 +188,11 @@ public sealed class ImageCacheService
         EnsureComplete(file);
         var decoder = await BitmapDecoder.CreateAsync(file.AsRandomAccessStream());
         EnsureFits(decoder);
-
-        // Decoding all of it, at a small size, proves that Windows can.
-        var small = new BitmapTransform { ScaledWidth = 320, ScaledHeight = Math.Max(1, 320 * decoder.PixelHeight / decoder.PixelWidth) };
-        await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, small, ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
         return photo with
         {
             Width = (int)decoder.PixelWidth,
             Height = (int)decoder.PixelHeight,
+            Brightness = await Brightness.MeasureAsync(decoder),
             Credit = !string.IsNullOrEmpty(photo.Credit) ? photo.Credit : await ReadCreditAsync(decoder) ?? photo.Source,
         };
     }
