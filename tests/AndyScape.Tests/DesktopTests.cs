@@ -22,6 +22,18 @@ public class DesktopTests
     }
 
     [Fact]
+    public async Task DeletingThePicture_LeavesItOnTheDesktop()
+    {
+        SkipOnYourComputer();
+        var file = Path.Combine(Path.GetTempPath(), "AndyScape-deleted.jpg");
+        await File.WriteAllBytesAsync(file, await Jpeg.WallpaperAsync(), TestContext.Current.CancellationToken);
+        var desktop = new WallpaperService();
+        desktop.Apply(file);
+        File.Delete(file);
+        Assert.All(Enumerable.Range(0, 6), _ => Assert.Equal([file], desktop.GetPaths()));
+    }
+
+    [Fact]
     public void StartingWithWindows_FollowsTaskManager()
     {
         SkipOnYourComputer();

@@ -53,7 +53,7 @@ public sealed partial class WallpaperService : IWallpaperService
                 var monitor = desktop.GetMonitorDevicePathAt(i);
                 if (desktop.GetMonitorRect(monitor, out _) == 0)
                 {
-                    paths.Add(desktop.GetWallpaper(monitor) ?? "");
+                    paths.Add(desktop.GetWallpaper(monitor) is { Length: > 0 } path ? path : GetDeleted());
                 }
             }
 
@@ -82,6 +82,12 @@ public sealed partial class WallpaperService : IWallpaperService
             Thread.Sleep(50);
         }
     }
+
+    /// <summary>
+    /// The background picture if its file was deleted, or "" when there really is no picture. Without the file, some versions
+    /// of Windows say every other time that there's none.
+    /// </summary>
+    private string GetDeleted() => _notes?.GetValue("WallPaper") is string { Length: > 0 } path && !File.Exists(path) ? path : "";
 
     private void Report()
     {
