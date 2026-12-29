@@ -253,8 +253,15 @@ public sealed class RotationService : IDisposable
         await _changing.WaitAsync();
         try
         {
-            // By the time it's the timer's turn, Next may have been clicked or the rotation paused.
-            if (scheduled && (!IsRotating || _clock.GetUtcNow() < State.NextChangeUtc || PauseIfDesktopChanged()))
+            // Timers are often a few milliseconds early, or Next was clicked just now. Then it's set again for the rest.
+            if (scheduled && _clock.GetUtcNow() < State.NextChangeUtc)
+            {
+                SetTimer();
+                return;
+            }
+
+            // By the time it's the timer's turn, the rotation may have been paused.
+            if (scheduled && (!IsRotating || PauseIfDesktopChanged()))
             {
                 return;
             }

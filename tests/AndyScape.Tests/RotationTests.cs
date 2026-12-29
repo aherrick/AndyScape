@@ -44,6 +44,20 @@ public class RotationTests
     }
 
     [Fact]
+    public async Task ATimerThatIsEarly_WaitsForTheRest()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAndStartAsync();
+
+        // Windows' timers don't go by the clock on the taskbar, and are often a few milliseconds ahead of it.
+        app.Clock.AdjustTime(app.Clock.GetUtcNow() - TimeSpan.FromMilliseconds(5));
+        await app.PassAsync(HalfHour);
+        Assert.Single(app.Desktop.Applied);
+        await app.PassAsync(TimeSpan.FromMilliseconds(5));
+        Assert.Equal(2, app.Desktop.Applied.Count);
+    }
+
+    [Fact]
     public async Task AFullQueue_MeansNoDownloadsBetweenChanges_AndOneListLastsADay()
     {
         var source = new FakeSource("a", 60, Space);
