@@ -363,7 +363,9 @@ public sealed class RotationService : IDisposable
     {
         await _own.SetFoldersAsync(Settings.Folders);
         await UpdateAsync(() => State.Upcoming.RemoveAll(p => !_picker.Suits(p)));
-        if (!State.Started && State.Current is { } preview && !_picker.Suits(preview))
+
+        // A preview that no longer belongs is replaced. If there was no photo at all, there may be one now.
+        if (!State.Started && (State.Current is { } preview ? !_picker.Suits(preview) : !IsBusy))
         {
             await ChangeAsync(scheduled: false);
         }

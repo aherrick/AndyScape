@@ -281,6 +281,19 @@ public class RotationTests
     }
 
     [Fact]
+    public async Task WhenNoPhotoCouldBeHad_AnotherCategoryBringsTheFirst()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Water));
+        app.Settings.Categories = [Mountains];
+        await app.LaunchAsync();
+        Assert.Null(app.Rotation.Current);
+
+        await app.Rotation.SetMixAsync(s => s.Categories = [Mountains, Water]);
+        Assert.Equal(Water, app.Rotation.Current?.Category);
+        Assert.Empty(app.Desktop.Applied);
+    }
+
+    [Fact]
     public async Task TurningACategoryOff_DropsItsWaitingPhotosAndKeepsTheCurrentOne()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
