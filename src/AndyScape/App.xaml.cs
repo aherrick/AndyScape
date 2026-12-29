@@ -29,6 +29,7 @@ public partial class App : Application
     private TrayService? _trayIcon;
     private MainWindow? _window;
     private FlyoutWindow? _flyout;
+    private bool _isQuitting;
 
     public App(EventWaitHandle show, bool tray, bool dryRun)
     {
@@ -90,17 +91,32 @@ public partial class App : Application
         _flyout.Toggle(icon);
     }
 
+    /// <summary>
+    /// Ends the app once the click that asked for it is over. With several windows left, WinUI often crashes on its way out,
+    /// so they're closed first.
+    /// </summary>
     private void Quit()
     {
-        _wallpaper?.Changed -= OnDesktopChanged;
-        SystemEvents.PowerModeChanged -= OnPowerModeChanged;
-        SystemEvents.SessionSwitch -= OnSessionSwitch;
-        SystemEvents.TimeChanged -= OnTimeChanged;
-        NetworkInformation.NetworkStatusChanged -= OnNetworkChanged;
-        _trayIcon?.Dispose();
-        _rotation?.Dispose();
-        _own?.Dispose();
-        Exit();
+        if (_isQuitting)
+        {
+            return;
+        }
+
+        _isQuitting = true;
+        _dispatcher.TryEnqueue(() =>
+        {
+            _wallpaper?.Changed -= OnDesktopChanged;
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
+            SystemEvents.TimeChanged -= OnTimeChanged;
+            NetworkInformation.NetworkStatusChanged -= OnNetworkChanged;
+            _trayIcon?.Dispose();
+            _rotation?.Dispose();
+            _own?.Dispose();
+            _flyout?.Close();
+            _window?.Close();
+            Exit();
+        });
     }
 
     private void OnDesktopChanged() => Work.Run(_rotation!.DesktopChangedAsync);

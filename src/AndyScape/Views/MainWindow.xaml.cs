@@ -52,6 +52,8 @@ public sealed partial class MainWindow : Window
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
+        args.Cancel = true;
+
         // Nobody asked for photos on the desktop yet, so there's nothing to stay around for.
         if (!Rotation.IsStarted)
         {
@@ -59,7 +61,6 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        args.Cancel = true;
         AppWindow.Hide();
         Rotation.Hide();
         CloseSources();
