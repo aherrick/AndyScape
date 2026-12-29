@@ -11,14 +11,11 @@ public sealed class SourceException(string message, TimeSpan? retryAfter = null,
     public TimeSpan? RetryAfter { get; } = retryAfter;
 }
 
-/// <summary>The app's one HTTP client, reading JSON, feeds and pages with it, and JSON that may have parts missing.</summary>
+/// <summary>The app's one HTTP client, reading JSON and feeds with it, and JSON that may have parts missing.</summary>
 public static class Web
 {
-    /// <summary>
-    /// How AndyScape introduces itself to the photo sources. Wikimedia asks for a contact here, a web page or an email:
-    /// with one it allows 200 requests a minute instead of 10. Add one before sharing the app widely.
-    /// </summary>
-    public const string UserAgent = "DesktopPhotoRotation/1.0 (Windows desktop app)";
+    /// <summary>How AndyScape introduces itself to the photo sources. Wikimedia serves apps better that say where to reach their makers.</summary>
+    public const string UserAgent = "AndyScape/1.0 (https://github.com/aherrick/AndyScape)";
 
     public static HttpClient CreateClient()
     {
@@ -45,13 +42,6 @@ public static class Web
         {
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { Async = true, DtdProcessing = DtdProcessing.Ignore });
             return await XDocument.LoadAsync(reader, LoadOptions.None, cancellationToken);
-        }, cancellationToken);
-
-    public static Task<string> GetTextAsync(this HttpClient client, string url, CancellationToken cancellationToken) =>
-        client.GetAsync(url, async stream =>
-        {
-            using var reader = new StreamReader(stream);
-            return await reader.ReadToEndAsync(cancellationToken);
         }, cancellationToken);
 
     private static async Task<T> GetAsync<T>(this HttpClient client, string url, Func<Stream, Task<T>> read, CancellationToken cancellationToken)

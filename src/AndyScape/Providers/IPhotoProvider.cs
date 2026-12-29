@@ -8,7 +8,7 @@ public interface IPhotoProvider
     SourceKind Kind { get; }
 
     /// <summary>What to ask for, going by what a user typed or pasted.</summary>
-    Task<string> FindAsync(string text, CancellationToken cancellationToken) => Task.FromResult(text);
+    string QueryFor(string text) => text;
 
     /// <summary>The page where people can see what the source offers.</summary>
     string PageFor(PhotoSource source);

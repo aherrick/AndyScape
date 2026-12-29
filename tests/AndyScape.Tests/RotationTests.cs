@@ -44,19 +44,19 @@ public class RotationTests
     }
 
     [Fact]
-    public async Task AFullQueue_MeansNoDownloadsBetweenChanges_AndOneListLastsSixHours()
+    public async Task AFullQueue_MeansNoDownloadsBetweenChanges_AndOneListLastsADay()
     {
         var source = new FakeSource("a", 60, Space);
         await using var app = new TestApp(source);
         await app.LaunchAndStartAsync();
         var before = app.Internet.Downloads;
 
-        for (var i = 0; i < 11; i++)
+        for (var i = 0; i < 47; i++)
         {
             await app.PassAsync(HalfHour);
         }
 
-        Assert.Equal(before + 11, app.Internet.Downloads);
+        Assert.Equal(before + 47, app.Internet.Downloads);
         Assert.Equal(1, source.Requests);
         await app.PassAsync(HalfHour);
         Assert.Equal(2, source.Requests);
@@ -373,18 +373,21 @@ public class RotationTests
     [Fact]
     public async Task PhotosDoNotRepeat_UntilAllWereShown_ThenTheOldestComesFirst()
     {
-        await using var app = new TestApp(new FakeSource("a", 8, Water));
+        var source = new FakeSource("a", 8, Water);
+        await using var app = new TestApp(source);
         app.Settings.Categories = [Water];
         await app.LaunchAndStartAsync();
         List<string> shown = [app.CurrentId!];
         for (var i = 0; i < 15; i++)
         {
-            await app.Rotation.NextAsync();
-            await app.Rotation.Filling;
+            await app.PassAsync(HalfHour);
             shown.Add(app.CurrentId!);
         }
 
         Assert.Equal(8, shown.Take(8).Distinct().Count());
         Assert.Equal(shown.Take(8), shown.Skip(8));
+
+        // Having shown them all is no reason to ask again on the same day.
+        Assert.Equal(1, source.Requests);
     }
 }

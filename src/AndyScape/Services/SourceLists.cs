@@ -6,13 +6,12 @@ using AndyScape.Providers;
 namespace AndyScape.Services;
 
 /// <summary>
-/// The sources and each one's list of photos. One request brings dozens, so a list is kept for six hours and only fetched
-/// again when a photo is wanted from it. A site that fails is left alone for a while and the others carry on.
+/// The sources and each one's list of photos. One request brings dozens, so each source is asked once a day at most, and only
+/// when a photo is wanted from it. A site that fails is left alone for a while and the others carry on.
 /// </summary>
 public sealed class SourceLists
 {
-    private static readonly TimeSpan Fresh = TimeSpan.FromHours(6);
-    private static readonly TimeSpan SoonestAgain = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan Fresh = TimeSpan.FromDays(1);
     private static readonly TimeSpan[] Rests = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
 
     private readonly Settings _settings;
@@ -47,31 +46,26 @@ public sealed class SourceLists
     public string PageFor(PhotoSource source) => ProviderFor(source.Kind).PageFor(source);
 
     /// <summary>What a new source of some kind has to ask for, going by what a user typed or pasted.</summary>
-    public Task<string> FindAsync(SourceKind kind, string text, CancellationToken cancellationToken) => ProviderFor(kind).FindAsync(text, cancellationToken);
+    public string QueryFor(SourceKind kind, string text) => ProviderFor(kind).QueryFor(text);
 
-    /// <summary>A source's list, fetched again when it's old or everything in it has been shown.</summary>
-    public async Task<IReadOnlyList<Photo>> GetAsync(PhotoSource source, Func<Photo, bool> isNew, CancellationToken cancellationToken)
+    /// <summary>A source's list, fetched again when it's a day old.</summary>
+    public async Task<IReadOnlyList<Photo>> GetAsync(PhotoSource source, CancellationToken cancellationToken)
     {
         var saved = Load(source);
         var now = _clock.GetUtcNow();
-        var age = now - saved?.AskedUtc;
-        var isGood = age < SoonestAgain || (age < Fresh && saved!.Photos.Any(isNew));
+
+        // A list from the future is from a clock that was wrong.
+        var isFresh = (now - saved?.AskedUtc)?.Duration() < Fresh;
         var isResting = _resting.TryGetValue(source.Site, out var rest) && now < rest.Until;
-        return (isGood || isResting ? null : await AskAsync(source, cancellationToken)) ?? saved?.Photos ?? [];
+        return (isFresh || isResting ? null : await AskAsync(source, cancellationToken)) ?? saved?.Photos ?? [];
     }
 
-    /// <summary>Asks a source now, one at a time. Null if it didn't answer; <see cref="Status"/> then has the reason.</summary>
+    /// <summary>Asks a source on the list now. Null if it didn't answer; <see cref="Status"/> then has the reason.</summary>
     public async Task<IReadOnlyList<Photo>?> AskAsync(PhotoSource source, CancellationToken cancellationToken)
     {
-        await _asking.WaitAsync(cancellationToken);
         try
         {
-            var found = await ProviderFor(source.Kind).GetPhotosAsync(source, cancellationToken);
-            Photo[] photos = [.. found.Select(p => p with { SourceId = source.Id })];
-            File.WriteAllText(PathFor(source), JsonSerializer.Serialize(new SourceList(_clock.GetUtcNow(), photos), SettingsService.Json));
-            _resting.TryRemove(source.Site, out _);
-            Log.Write($"{source.Id}: {photos.Length} photos.");
-            return photos;
+            return await FetchAsync(source, cancellationToken);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
@@ -88,8 +82,29 @@ public sealed class SourceLists
         }
         finally
         {
-            _asking.Release();
             Asked?.Invoke(source);
+        }
+    }
+
+    /// <summary>
+    /// Asks any source, one at a time, and keeps its list. If that fails, its site isn't skipped: a new source may only have the
+    /// wrong address.
+    /// </summary>
+    public async Task<IReadOnlyList<Photo>> FetchAsync(PhotoSource source, CancellationToken cancellationToken)
+    {
+        await _asking.WaitAsync(cancellationToken);
+        try
+        {
+            var found = await ProviderFor(source.Kind).GetPhotosAsync(source, cancellationToken);
+            Photo[] photos = [.. found.Select(p => p with { SourceId = source.Id })];
+            File.WriteAllText(PathFor(source), JsonSerializer.Serialize(new SourceList(_clock.GetUtcNow(), photos), SettingsService.Json));
+            _resting.TryRemove(source.Site, out _);
+            Log.Write($"{source.Id}: {photos.Length} photos.");
+            return photos;
+        }
+        finally
+        {
+            _asking.Release();
         }
     }
 

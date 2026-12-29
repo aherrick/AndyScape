@@ -94,15 +94,37 @@ public class SourceTests
         Assert.Equal(40, app.Lists.Status(source).Photos!.Count);
 
         // The last list stays in use while the source is out.
-        app.Clock.Advance(TimeSpan.FromHours(7));
+        app.Clock.Advance(TimeSpan.FromHours(25));
         fake.Failure = new SourceException("a.example is busy");
-        Assert.Equal(40, (await app.Lists.GetAsync(source, _ => true, TestContext.Current.CancellationToken)).Count);
+        Assert.Equal(40, (await app.Lists.GetAsync(source, TestContext.Current.CancellationToken)).Count);
         var status = app.Lists.Status(source);
         Assert.Equal((asked, "a.example is busy", app.Clock.GetUtcNow() + TimeSpan.FromMinutes(5)), (status.AskedUtc, status.Problem, status.WaitsUntilUtc));
 
         fake.Failure = null;
         await app.Lists.AskAsync(source, TestContext.Current.CancellationToken);
         Assert.Null(app.Lists.Status(source).Problem);
+    }
+
+    [Fact]
+    public async Task ASource_IsAskedOnceADay()
+    {
+        var fake = new FakeSource("a", 40, Water);
+        await using var app = new TestApp(fake);
+        app.Settings.Categories = [];
+        await app.LaunchAsync();
+        async Task<int> RequestsAfterAsync(TimeSpan time)
+        {
+            app.Clock.AdjustTime(app.Clock.GetUtcNow() + time);
+            await app.Lists.GetAsync(fake.All.Single(), TestContext.Current.CancellationToken);
+            return fake.Requests;
+        }
+
+        Assert.Equal(1, await RequestsAfterAsync(TimeSpan.Zero));
+        Assert.Equal(1, await RequestsAfterAsync(TimeSpan.FromHours(23)));
+        Assert.Equal(2, await RequestsAfterAsync(TimeSpan.FromHours(1)));
+
+        // The clock was years ahead, and now it's right again.
+        Assert.Equal(3, await RequestsAfterAsync(TimeSpan.FromDays(-1000)));
     }
 
     [Fact]
@@ -199,23 +221,22 @@ public class SourceTests
     [InlineData("Castles at night", "Castles at night")]
     [InlineData("Category:Castles_at_night", "Castles at night")]
     [InlineData("https://commons.wikimedia.org/wiki/Category:Ch%C3%A2teaux_de_la_Loire?uselang=fr", "Châteaux de la Loire")]
-    public async Task ACategoryOnCommons_CanBePastedAsAnAddress(string text, string query) =>
-        Assert.Equal(query, await new CommonsProvider(new HttpClient()).FindAsync(text, TestContext.Current.CancellationToken));
+    public void ACategoryOnCommons_CanBePastedAsAnAddress(string text, string query) =>
+        Assert.Equal(query, new CommonsProvider(new HttpClient()).QueryFor(text));
+
+    [Fact]
+    public void AFeed_NeedsASecureAddress()
+    {
+        var feeds = new FeedProvider(new HttpClient());
+        Assert.Equal("https://photos.example/feed?a=1", feeds.QueryFor("photos.example/feed?a=1"));
+        Assert.All(["http://photos.example/feed", "castles"], text => Assert.Contains("https://", Assert.Throws<SourceException>(() => feeds.QueryFor(text)).Message));
+    }
 
     [Theory]
-    [InlineData("photos.example/feed", "https://photos.example/feed")]
-    [InlineData("https://photos.example/", "https://photos.example/rss?a=1&b=2")]
-    [InlineData("https://photos.example/atom", "https://feeds.example/atom.xml")]
-    [InlineData("https://photos.example/footer", "https://photos.example/blog/feed/")]
-    public async Task ASitesFeed_IsFoundFromItsAddress(string text, string feed) => Assert.Equal(feed, await FindAsync(text));
-
-    [Theory]
-    [InlineData("http://photos.example/feed", "https://")]
-    [InlineData("castles", "https://")]
-    [InlineData("https://photos.example/none", "no feed at this address, and photos.example doesn’t point to one")]
-    [InlineData("https://photos.example/missing", "photos.example has nothing at this address")]
-    public async Task AnAddressWithoutAFeed_IsTurnedDown(string text, string reason) =>
-        Assert.Contains(reason, (await Assert.ThrowsAsync<SourceException>(() => FindAsync(text))).Message);
+    [InlineData("<html xmlns='http://www.w3.org/1999/xhtml'><title>A photo blog</title></html>")]
+    [InlineData("<!DOCTYPE html><html><p>Welcome<br></html>")]
+    public async Task APage_IsNotAFeed(string page) =>
+        Assert.Equal("photos.example has no feed at this address", (await Assert.ThrowsAsync<SourceException>(() => ReadAsync(page))).Message);
 
     [Fact]
     public async Task ASearchThatFindsPhotos_CanBeAdded()
@@ -251,6 +272,15 @@ public class SourceTests
         Assert.Contains(reason, problem);
     }
 
+    [Fact]
+    public async Task AWrongAddress_DoesNotCountAgainstTheOthersOnItsSite()
+    {
+        using var check = new Check(Feed);
+        check.Provider.Failure = new SourceException("known.example has no feed at this address");
+        Assert.Equal((null, "known.example has no feed at this address."), await check.RunAsync("https://known.example/about"));
+        Assert.Null(check.Lists.Status(Check.Known).Problem);
+    }
+
     [Theory]
     [InlineData(403, "photos.example doesn’t let AndyScape in")]
     [InlineData(404, "photos.example has nothing at this address")]
@@ -272,29 +302,6 @@ public class SourceTests
         Assert.All(names, name => Assert.Matches("^[a-z0-9_-]{1,80}$", name));
     }
 
-    private static Task<string> FindAsync(string text)
-    {
-        var internet = new FakeInternet
-        {
-            Answer = url => url.AbsolutePath == "/missing" ? new HttpResponseMessage(HttpStatusCode.NotFound) : new HttpResponseMessage
-            {
-                Content = new StringContent(url.AbsolutePath switch
-                {
-                    "/feed" => "<?xml version=\"1.0\"?>\n<!-- Made by hand -->\n<rss><channel/></rss>",
-                    "/" => """
-                        <!DOCTYPE html><html><head><link rel="stylesheet" href="a.css">
-                        <link rel="alternate" type="application/rss+xml" title="Comments" href="/comments/feed">
-                        <link rel="alternate" type="application/rss+xml" title="Photos" href="/rss?a=1&amp;b=2"></head></html>
-                        """,
-                    "/footer" => "<html><a href='/about'>About</a> <a class='icon' href='/blog/feed/'>RSS</a></html>",
-                    "/atom" => "<html><link href='https://feeds.example/atom.xml' type='application/atom+xml' rel='alternate'></html>",
-                    _ => "<html><p>Welcome</p></html>",
-                }),
-            },
-        };
-        return new FeedProvider(new HttpClient(internet)).FindAsync(text, TestContext.Current.CancellationToken);
-    }
-
     private static async Task<IReadOnlyList<Photo>> ReadAsync(string answer, PhotoSource? source = null)
     {
         var http = new HttpClient(new FakeInternet { Answer = _ => new HttpResponseMessage { Content = new StringContent(answer, Encoding.UTF8) } });
@@ -310,15 +317,16 @@ public class SourceTests
 
         public static Photo Photo { get; } = new() { Id = "feed:2", Source = "A photo blog", Category = Nature, Title = "A photo", ImageUrl = "https://photos.example/large.jpg" };
 
+        public static PhotoSource Known { get; } = new(Nature, Feed, "https://known.example/feed", "Known");
+
         public FakeInternet Internet { get; } = new();
 
         public Answers Provider { get; } = new(kind);
 
-        public Task<(PhotoSource? Source, string? Problem)> RunAsync(string text)
-        {
-            var lists = new SourceLists(new Settings(), [new(Nature, Feed, "https://known.example/feed", "Known")], [Provider], Path.Combine(_folder, "Sources"), TimeProvider.System);
-            return new SourceChecker(lists, new ImageCacheService(new HttpClient(Internet), Path.Combine(_folder, "Images"))).CheckAsync(Nature, kind, text, TestContext.Current.CancellationToken);
-        }
+        public SourceLists Lists => field ??= new(new Settings(), [Known], [Provider], Path.Combine(_folder, "Sources"), TimeProvider.System);
+
+        public Task<(PhotoSource? Source, string? Problem)> RunAsync(string text) =>
+            new SourceChecker(Lists, new ImageCacheService(new HttpClient(Internet), Path.Combine(_folder, "Images"))).CheckAsync(Nature, kind, text, TestContext.Current.CancellationToken);
 
         public void Dispose() => Directory.Delete(_folder, recursive: true);
     }

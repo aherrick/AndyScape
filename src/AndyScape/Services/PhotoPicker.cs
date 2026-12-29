@@ -53,7 +53,7 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
             foreach (var source in InTurns(sources.For(category)))
             {
                 // A few from the same list, since some turn out not to suit a desktop.
-                var photos = await sources.GetAsync(source, IsNew, cancellationToken);
+                var photos = await sources.GetAsync(source, cancellationToken);
                 foreach (var photo in Shuffled(photos.Where(IsNew)).Take(3))
                 {
                     offered = true;

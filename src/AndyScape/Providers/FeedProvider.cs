@@ -13,26 +13,11 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
 {
     public SourceKind Kind => SourceKind.Feed;
 
-    /// <summary>The address of a feed. Few people know that of their favorite site's, so a page's own link to it is followed.</summary>
-    public async Task<string> FindAsync(string text, CancellationToken cancellationToken)
-    {
-        if (!Uri.TryCreate(text.Contains("://") ? text : "https://" + text, UriKind.Absolute, out var address) || address.Scheme != Uri.UriSchemeHttps || !address.Host.Contains('.'))
-        {
-            throw new SourceException("That isn’t a web address that starts with https://");
-        }
-
-        var page = await http.GetTextAsync(address.AbsoluteUri, cancellationToken);
-        if (FeedStart().IsMatch(page))
-        {
-            return address.AbsoluteUri;
-        }
-
-        // Blogs also have one for their comments.
-        var link = FeedLink().Matches(page).Select(m => m.Value).FirstOrDefault(l => !l.Contains("comment", StringComparison.OrdinalIgnoreCase));
-        return link is not null && Uri.TryCreate(address, WebUtility.HtmlDecode(LinkTarget().Match(link).Groups[1].Value), out var feed) && feed.Scheme == Uri.UriSchemeHttps
-            ? feed.AbsoluteUri
-            : throw new SourceException($"There’s no feed at this address, and {address.Host} doesn’t point to one");
-    }
+    /// <summary>The address, which has to be the feed's own rather than that of a page.</summary>
+    public string QueryFor(string text) =>
+        Uri.TryCreate(text.Contains("://") ? text : "https://" + text, UriKind.Absolute, out var address) && address.Scheme == Uri.UriSchemeHttps && address.Host.Contains('.')
+            ? address.AbsoluteUri
+            : throw new SourceException("That isn’t a web address that starts with https://");
 
     public string PageFor(PhotoSource source) => source.IsOwn
         ? new Uri(source.Query).GetLeftPart(UriPartial.Authority)
@@ -41,6 +26,11 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     public async Task<IReadOnlyList<Photo>> GetPhotosAsync(PhotoSource source, CancellationToken cancellationToken)
     {
         var feed = await http.GetXmlAsync(source.Query, cancellationToken);
+        if (feed.Root?.Name.LocalName is not ("rss" or "feed" or "RDF"))
+        {
+            throw new SourceException($"{source.Site} has no feed at this address");
+        }
+
         var name = source.Name ?? PhotoRules.PlainText(feed.Descendants().FirstOrDefault(e => e.Name.LocalName == "title")?.Value);
         return [.. feed.Descendants().Where(e => e.Name.LocalName is "item" or "entry").Select(item => Read(item, source, name)).OfType<Photo>().DistinctBy(p => p.Id)];
     }
@@ -127,16 +117,6 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
 
     private static string? Address(PhotoSource source, string? url) =>
         url is not null && Uri.TryCreate(new Uri(source.Query), url, out var address) ? address.AbsoluteUri.Replace("http://", "https://") : null;
-
-    [GeneratedRegex(@"^\W*(<\?[^>]*>\s*|<!--.*?-->\s*)*<(rss|feed|rdf:RDF)\b", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
-    private static partial Regex FeedStart();
-
-    // Most pages name their feed in the head. Some only have a link to it, such as "/feed" or "/rss.xml", in the footer.
-    [GeneratedRegex("""<link\b[^>]*\btype=["']?application/(rss|atom)\+xml[^>]*>|<a\b[^>]*\bhref=["'][^"']*/(feed|rss|atom)(\.xml|\.rss)?/?["'][^>]*>""", RegexOptions.IgnoreCase)]
-    private static partial Regex FeedLink();
-
-    [GeneratedRegex("""\bhref=["']?([^"'\s>]+)""", RegexOptions.IgnoreCase)]
-    private static partial Regex LinkTarget();
 
     [GeneratedRegex("""<a\b[^>]*\bhref=["']([^"']+\.jpe?g(?:\?[^"']*)?)["'][^>]*>\s*<img\b""", RegexOptions.IgnoreCase)]
     private static partial Regex LinkedPicture();

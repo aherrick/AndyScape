@@ -12,11 +12,11 @@ public sealed record SourceType(SourceKind Kind, string Name, string Asks, strin
 {
     public static IReadOnlyList<SourceType> All { get; } =
     [
+        new(SourceKind.Feed, "RSS or Atom feed", "Address of the feed", "https://example.com/feed", "Many sites link to theirs as “RSS”. The photos in it need to be landscape JPEGs, at least 1920 × 1080."),
         new(SourceKind.Commons, "Wikimedia Commons category", "Category", "Featured pictures of castles", "The name of a category on commons.wikimedia.org, or its address. Categories inside it aren’t included."),
         new(SourceKind.Nasa, "NASA search", "Search for", "moon", "Everything images.nasa.gov finds is used, people and diagrams too."),
         new(SourceKind.LibraryOfCongress, "Library of Congress search", "Search for", "covered bridge", "Looks through Carol M. Highsmith’s photographs of America."),
         new(SourceKind.WordPress, "WordPress photo search", "Search for", "misty forest", "Looks through the WordPress Photo Directory, where volunteers share their photos."),
-        new(SourceKind.Feed, "Another website’s feed", "Address", "https://example.com", "Paste the site’s address, and AndyScape looks for its RSS or Atom feed. The photos in it need to be landscape JPEGs, at least 1920 × 1080."),
     ];
 
     public static SourceType Of(PhotoSource source) => All.First(t => t.Kind == source.Kind);

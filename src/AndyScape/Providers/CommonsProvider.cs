@@ -15,11 +15,11 @@ public sealed partial class CommonsProvider(HttpClient http) : IPhotoProvider
     public SourceKind Kind => SourceKind.Commons;
 
     /// <summary>A category's name. Copied from the browser, it's a whole address: ".../wiki/Category:Castles_at_night".</summary>
-    public Task<string> FindAsync(string text, CancellationToken cancellationToken)
+    public string QueryFor(string text)
     {
         text = Uri.TryCreate(text, UriKind.Absolute, out var page) && page.Scheme == Uri.UriSchemeHttps ? Uri.UnescapeDataString(page.AbsolutePath) : text;
         var start = text.LastIndexOf(Prefix, StringComparison.OrdinalIgnoreCase);
-        return Task.FromResult((start < 0 ? text : text[(start + Prefix.Length)..]).Replace('_', ' ').Trim());
+        return (start < 0 ? text : text[(start + Prefix.Length)..]).Replace('_', ' ').Trim();
     }
 
     public string PageFor(PhotoSource source) => "https://commons.wikimedia.org/wiki/Category:" + Uri.EscapeDataString(source.Query.Replace(' ', '_'));
