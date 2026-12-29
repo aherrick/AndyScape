@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="iphone.heic" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 

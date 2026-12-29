@@ -45,6 +45,7 @@ public sealed partial class FolderRow : ObservableObject
     {
         var count = contents.Photos == 1 ? "1 photo" : $"{contents.Photos:N0} photos";
         Detail = contents.IsMissing ? "Can’t be found right now"
+            : contents.WithoutCodec > 0 ? $"{count}, skipping {contents.WithoutCodec:N0} for lack of Microsoft’s HEVC Video Extensions"
             : contents.OnlineOnly > 0 ? $"{count}, skipping {contents.OnlineOnly:N0} kept online only"
             : contents.Photos == 0 ? "No photos yet" : count;
     }

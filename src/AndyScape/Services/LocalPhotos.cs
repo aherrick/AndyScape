@@ -1,13 +1,14 @@
 using System.Text.RegularExpressions;
 using AndyScape.Models;
+using Windows.Media.Core;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 using FileAttributes = System.IO.FileAttributes;
 
 namespace AndyScape.Services;
 
-/// <summary>What a folder holds: photos on this PC, and ones OneDrive or Dropbox keeps online only.</summary>
-public sealed record FolderContents(int Photos, int OnlineOnly, bool IsMissing);
+/// <summary>What a folder holds: photos on this PC, ones OneDrive or Dropbox keeps online only, and ones this PC has no codec for.</summary>
+public sealed record FolderContents(int Photos, int OnlineOnly, int WithoutCodec, bool IsMissing);
 
 /// <summary>
 /// The user's own photos. Folders are read when added and at startup, then watched, so new photos join by themselves.
@@ -41,7 +42,7 @@ public sealed partial class LocalPhotos : IDisposable
     {
         lock (_gate)
         {
-            return _scans.TryGetValue(folder, out var scan) ? new(scan.Files.Count, scan.OnlineOnly, scan.IsMissing) : null;
+            return _scans.TryGetValue(folder, out var scan) ? new(scan.Files.Count, scan.OnlineOnly, scan.WithoutCodec, scan.IsMissing) : null;
         }
     }
 
@@ -175,7 +176,8 @@ public sealed partial class LocalPhotos : IDisposable
 
     private async Task ScanAsync(PhotoFolder folder)
     {
-        var scan = await Task.Run(() => Read(folder));
+        var opensHeic = await OpensHeicAsync();
+        var scan = await Task.Run(() => Read(folder, opensHeic));
         lock (_gate)
         {
             if (!_folders.Contains(folder))
@@ -195,21 +197,46 @@ public sealed partial class LocalPhotos : IDisposable
         Changed?.Invoke();
     }
 
-    private Scan Read(PhotoFolder folder)
+    /// <summary>
+    /// An iPhone's photos (HEIC) are a frame of HEVC video, and some PCs come without the codec for that. There, Windows
+    /// would accept one as the background and then show nothing.
+    /// </summary>
+    private static async Task<bool> OpensHeicAsync()
+    {
+        try
+        {
+            return (await new CodecQuery().FindAllAsync(CodecKind.Video, CodecCategory.Decoder, CodecSubtypes.VideoFormatHevc)).Count > 0;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            // Some editions of Windows come without any video at all.
+            Log.Write($"HEIC photos are skipped: {e.Message}");
+            return false;
+        }
+    }
+
+    private Scan Read(PhotoFolder folder, bool opensHeic)
     {
         List<string> files = [];
         var onlineOnly = 0;
+        var withoutCodec = 0;
         try
         {
             var options = new EnumerationOptions { RecurseSubdirectories = folder.IncludeSubfolders, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.System };
             foreach (var file in new DirectoryInfo(folder.Path).EnumerateFiles("*", options))
             {
-                if (file.Extension.ToLowerInvariant() is not (".jpg" or ".jpeg" or ".png"))
+                var extension = file.Extension.ToLowerInvariant();
+                var isHeic = extension is ".heic" or ".heif";
+                if (!isHeic && extension is not (".jpg" or ".jpeg" or ".png"))
                 {
                     continue;
                 }
 
-                if ((file.Attributes & OnlineOnly) != 0)
+                if (isHeic && !opensHeic)
+                {
+                    withoutCodec++;
+                }
+                else if ((file.Attributes & OnlineOnly) != 0)
                 {
                     onlineOnly++;
                 }
@@ -219,12 +246,12 @@ public sealed partial class LocalPhotos : IDisposable
                 }
             }
 
-            return new Scan(files, onlineOnly, false, Watch(folder));
+            return new Scan(files, onlineOnly, withoutCodec, false, Watch(folder));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             Log.Write($"{folder.Path} couldn't be read: {e.Message}");
-            return new Scan([], 0, true, null);
+            return new Scan([], 0, 0, true, null);
         }
     }
 
@@ -243,11 +270,11 @@ public sealed partial class LocalPhotos : IDisposable
         return watcher;
     }
 
-    // IMG_2034, DSC01234, PXL_20250614_1830, 20250614_183000 and the like say nothing about the photo.
-    [GeneratedRegex(@"^(img|dsc|dscn|dscf|pxl|dji|gopr|p|mvi|sam|wp|screenshot)?[\s_\-]*\d[\d\s_\-~().]*(\w{0,4})$", RegexOptions.IgnoreCase)]
+    // IMG_2034, IMG_E2034, DSC01234, PXL_20250614_1830, 20250614_183000 and the like say nothing about the photo.
+    [GeneratedRegex(@"^(img|img_e|dsc|dscn|dscf|pxl|dji|gopr|p|mvi|sam|wp|screenshot)?[\s_\-]*\d[\d\s_\-~().]*(\w{0,4})$", RegexOptions.IgnoreCase)]
     private static partial Regex CameraName();
 
-    private sealed record Scan(IReadOnlyList<string> Files, int OnlineOnly, bool IsMissing, FileSystemWatcher? Watcher) : IDisposable
+    private sealed record Scan(IReadOnlyList<string> Files, int OnlineOnly, int WithoutCodec, bool IsMissing, FileSystemWatcher? Watcher) : IDisposable
     {
         public void Dispose() => Watcher?.Dispose();
     }

@@ -1,7 +1,9 @@
 using System.Net;
+using System.Runtime.InteropServices;
 using AndyScape.Models;
 using AndyScape.Providers;
 using AndyScape.Services;
+using Windows.Graphics.Imaging;
 using static AndyScape.Models.PhotoCategory;
 
 namespace AndyScape.Tests;
@@ -78,6 +80,30 @@ public class PhotoTests
 
         await AddPhotosAsync(app, "Trip", "three.jpg");
         await TestApp.Until(() => own.Contents(folder)!.Photos == 3);
+    }
+
+    [Fact]
+    public async Task AnIPhonesPhotos_AreUsed_WhereWindowsCanOpenThem()
+    {
+        await using var app = new TestApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "Trip")).FullName;
+        var file = Path.Combine(folder, "IMG_E0123.HEIC");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "iphone.heic"), file);
+        app.Settings.Categories = [];
+        app.Settings.Folders = [new(folder)];
+        await app.LaunchAndStartAsync();
+
+        // Windows 11 comes with the codec for them, but GitHub's Windows Server doesn't.
+        if (await OpensAsync(file))
+        {
+            Assert.Equal([file], app.Desktop.Applied);
+            Assert.Equal(("Trip", 1920, 1080), (app.Rotation.Current!.Title, app.Rotation.Current.Width, app.Rotation.Current.Height));
+        }
+        else
+        {
+            Assert.Empty(app.Desktop.Applied);
+            Assert.Null(app.Rotation.Current);
+        }
     }
 
     [Fact]
@@ -317,6 +343,21 @@ public class PhotoTests
         Assert.Equal("The first sentence ends here.", PhotoRules.Shorten("The first sentence ends here. The second one goes on for longer.", 45));
         Assert.Equal("One long sentence that…", PhotoRules.Shorten("One long sentence that never seems to end at all", 26));
         Assert.Equal("Peaks & lakes", PhotoRules.PlainText("<p>Peaks  &amp;\n<b>lakes</b></p>"));
+    }
+
+    private static async Task<bool> OpensAsync(string file)
+    {
+        try
+        {
+            await using var stream = File.OpenRead(file);
+            var decoder = await BitmapDecoder.CreateAsync(stream.AsRandomAccessStream());
+            await decoder.GetPixelDataAsync();
+            return true;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
     }
 
     private static async Task<string[]> AddPhotosAsync(TestApp app, string folder, params string[] names)
