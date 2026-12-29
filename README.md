@@ -9,10 +9,12 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 ## Install
 
 1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Everything is in it, so there's no .NET to install first. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
-2. AndyScape opens with a photo to look at. Your desktop stays as it is until you choose **Start rotation**.
+2. AndyScape opens with a photo to look at. Your desktop and lock screen stay as they are until you choose **Start rotation**.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily.
 
-Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
+Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
+
+When there's a new version, AndyScape tells you once a day until you say yes or no. It's only installed if you click that notification, or choose **Update** in the menu or at the top of the window, and say yes.
 
 ## Photo sources
 
@@ -50,11 +52,14 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
-- Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**. The lock screen isn't touched.
+- Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**.
+- The lock screen shows the same photo as your desktop, in place of Windows spotlight or whatever was there. If you don't want that, switch off **Same photo on the lock screen**. And when you choose something else for it in Windows, AndyScape keeps your choice and leaves the lock screen alone from then on.
+- A photo you hid with **Don’t show this photo again** never comes back by itself. To get them all back, choose **Show again** at the end of **Photo sources**.
+- **My photos** takes JPEG, PNG and an iPhone's HEIC photos. HEIC needs Microsoft's HEVC Video Extensions, and some PCs come without them. There, the folder says how many photos it skips.
 
 ## Your data
 
-Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub when you check for updates. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
+Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
 
 Updating or uninstalling the app leaves that folder alone. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
 
