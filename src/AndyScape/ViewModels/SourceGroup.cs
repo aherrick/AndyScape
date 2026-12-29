@@ -14,6 +14,7 @@ public sealed partial class SourceGroup : ObservableObject
     private readonly RotationService _rotation;
     private readonly SourceLists _sources;
     private readonly SourceChecker _checker;
+    private readonly Action<SourceGroup> _remove;
     private readonly CancellationToken _closed;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
     private bool _isPuttingBack;
@@ -22,13 +23,15 @@ public sealed partial class SourceGroup : ObservableObject
     /// <param name="rotation">Uses the sources.</param>
     /// <param name="sources">Asks the sources.</param>
     /// <param name="checker">Tries out new ones.</param>
+    /// <param name="remove">Takes this off the page.</param>
     /// <param name="closed">Stops the questions still open when the page goes away.</param>
-    public SourceGroup(PhotoCategory category, RotationService rotation, SourceLists sources, SourceChecker checker, CancellationToken closed)
+    public SourceGroup(string category, RotationService rotation, SourceLists sources, SourceChecker checker, Action<SourceGroup> remove, CancellationToken closed)
     {
         Category = category;
         _rotation = rotation;
         _sources = sources;
         _checker = checker;
+        _remove = remove;
         _closed = closed;
         (Name, Icon) = CategoryLook.For(category);
         Summary = "";
@@ -37,15 +40,20 @@ public sealed partial class SourceGroup : ObservableObject
         _ = RefreshAsync();
     }
 
-    public PhotoCategory Category { get; }
+    public string Category { get; }
 
     public string Name { get; }
+
+    /// <summary>One the user added, so they can remove it too.</summary>
+    public bool IsOwn => !PhotoCategory.Shipped.Contains(Category);
 
     public Geometry Icon { get; }
 
     public string CheckName => $"Check the sources for {Name} now";
 
     public string AddName => $"Add a source for {Name}";
+
+    public string RemoveName => $"Remove {Name} and its sources";
 
     public ObservableCollection<SourceRow> Rows { get; }
 
@@ -73,13 +81,22 @@ public sealed partial class SourceGroup : ObservableObject
     public async Task<string?> AddAsync(SourceKind kind, string text, CancellationToken cancellationToken)
     {
         var (source, problem) = await Task.Run(() => _checker.CheckAsync(Category, kind, text, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (source is null)
         {
             return problem;
         }
 
         Note = "";
-        _ = _rotation.SetMixAsync(s => s.OwnSources = [.. s.OwnSources, source]);
+        _ = _rotation.SetMixAsync(s =>
+        {
+            s.OwnSources = [.. s.OwnSources, source];
+            if (Rows.Count == 0)
+            {
+                // It's a new category, and that starts switched on.
+                s.Categories = [.. s.Categories, Category];
+            }
+        });
         Rows.Add(Row(source));
         await RefreshAsync();
         return null;
@@ -145,6 +162,25 @@ public sealed partial class SourceGroup : ObservableObject
     public Task<IReadOnlyList<Photo>> PhotosAsync(SourceRow row) => Task.Run(() => _sources.Status(row.Source).Photos ?? []);
 
     [RelayCommand]
+    private void RemoveCategory()
+    {
+        var settings = _rotation.Settings;
+        if (settings.Categories.All(c => c == Category) && !settings.Folders.Any(f => f.Enabled))
+        {
+            Note = "Turn on something else in your photo mix first.";
+            return;
+        }
+
+        _ = _rotation.SetMixAsync(s =>
+        {
+            s.Categories = [.. s.Categories.Where(c => c != Category)];
+            s.OwnSources = [.. s.OwnSources.Where(o => o.Category != Category)];
+            s.SourcesOff = [.. s.SourcesOff.Except(Rows.Select(r => r.Source.Id))];
+        });
+        _remove(this);
+    }
+
+    [RelayCommand]
     private async Task CheckAsync()
     {
         HashSet<string> silent = [];
@@ -160,7 +196,7 @@ public sealed partial class SourceGroup : ObservableObject
 
     private SourceRow Row(PhotoSource source) => new(source, _sources.IsOn(source.Id), this);
 
-    private void KeepOne() => Note = $"Keep at least one on, or turn off {Name} in your photo mix.";
+    private void KeepOne() => Note = IsOwn ? "Keep at least one on, or remove the category." : $"Keep at least one on, or turn off {Name} in your photo mix.";
 
     private void Summarize()
     {

@@ -70,7 +70,7 @@ public sealed partial class LibraryOfCongressProvider(HttpClient http) : IPhotoP
     }
 
     // A search for "forest" also finds the Forest Service's offices.
-    private static bool Suits(string title, PhotoCategory category) =>
+    private static bool Suits(string title, string category) =>
         PhotoRules.LooksScenic(title) && (category == PhotoCategory.Cities || !Building().IsMatch(title));
 
     [GeneratedRegex(@"\b(buildings?|exterior|entrance|corridor|lobby|church|residence|houses?|home|cottages?|cabins?|detail|industrial)\b", RegexOptions.IgnoreCase)]

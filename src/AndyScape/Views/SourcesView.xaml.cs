@@ -8,6 +8,8 @@ namespace AndyScape.Views;
 /// <summary>Where the photos in each category come from. For those who want to know, so it's one step away from the main page.</summary>
 public sealed partial class SourcesView : UserControl
 {
+    private ContentDialog? _dialog;
+
     public SourcesView(SourcesViewModel sources)
     {
         Sources = sources;
@@ -16,6 +18,13 @@ public sealed partial class SourcesView : UserControl
 
     public SourcesViewModel Sources { get; }
 
+    /// <summary>To be called when the page goes away. Its dialog would stay otherwise.</summary>
+    public void Close()
+    {
+        _dialog?.Hide();
+        Sources.Close();
+    }
+
     /// <summary>What to show under a photo's title. Feeds rarely say whom to credit.</summary>
     public static string Detail(string? credit, string? description) => credit ?? description ?? "";
 
@@ -23,9 +32,11 @@ public sealed partial class SourcesView : UserControl
     {
         if (((FrameworkElement)sender).Tag is SourceGroup group)
         {
-            await new AddSourceDialog(group) { XamlRoot = XamlRoot }.ShowAsync();
+            await ShowAsync(new AddSourceDialog(group));
         }
     }
+
+    private async void OnAddCategory(object sender, RoutedEventArgs e) => await ShowAsync(new AddSourceDialog(Sources));
 
     private async void OnShowPhotos(object sender, RoutedEventArgs e)
     {
@@ -42,13 +53,20 @@ public sealed partial class SourcesView : UserControl
             IsItemClickEnabled = true,
         };
         list.ItemClick += (_, click) => Work.OpenPage((click.ClickedItem as Photo)?.PageUrl);
-        await new ContentDialog
+        await ShowAsync(new ContentDialog
         {
-            XamlRoot = XamlRoot,
             Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"],
             Title = $"Photos from {row.Name}",
             Content = list,
             CloseButtonText = "Close",
-        }.ShowAsync();
+        });
+    }
+
+    private async Task ShowAsync(ContentDialog dialog)
+    {
+        _dialog = dialog;
+        dialog.XamlRoot = XamlRoot;
+        await dialog.ShowAsync();
+        _dialog = null;
     }
 }

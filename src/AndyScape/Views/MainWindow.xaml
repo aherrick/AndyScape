@@ -170,16 +170,24 @@
                             MaximumRowsOrColumns="4"
                             MinColumnSpacing="8"
                             MinItemHeight="42"
-                            MinItemWidth="140"
+                            MinItemWidth="156"
                             MinRowSpacing="8" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
                         <DataTemplate x:DataType="vm:MixTile">
                             <CheckBox
-                                Content="{x:Bind Name}"
+                                AutomationProperties.Name="{x:Bind Name}"
                                 IsChecked="{x:Bind IsOn, Mode=TwoWay}"
                                 Style="{StaticResource TileStyle}"
-                                Tag="{x:Bind Icon}" />
+                                Tag="{x:Bind Icon}">
+                                <TextBlock
+                                    LineHeight="17"
+                                    LineStackingStrategy="BlockLineHeight"
+                                    MaxLines="2"
+                                    Text="{x:Bind Name}"
+                                    TextTrimming="CharacterEllipsis"
+                                    TextWrapping="WrapWholeWords" />
+                            </CheckBox>
                         </DataTemplate>
                     </ItemsRepeater.ItemTemplate>
                 </ItemsRepeater>

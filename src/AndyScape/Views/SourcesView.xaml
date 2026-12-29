@@ -66,7 +66,7 @@
                                 </Grid>
                             </Expander.Header>
 
-                            <StackPanel Padding="0,6,0,8">
+                            <StackPanel Padding="0,6,0,4">
                                 <ItemsControl IsTabStop="False" ItemsSource="{x:Bind Rows}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:SourceRow">
@@ -126,7 +126,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Grid Margin="8,4,16,0" ColumnDefinitions="Auto,Auto,*" ColumnSpacing="4">
+                                <StackPanel Margin="8,4,16,0" Orientation="Horizontal" Spacing="4">
                                     <Button
                                         AutomationProperties.Name="{x:Bind AddName}"
                                         Click="OnAddSource"
@@ -138,7 +138,6 @@
                                         </StackPanel>
                                     </Button>
                                     <Button
-                                        Grid.Column="1"
                                         AutomationProperties.Name="{x:Bind CheckName}"
                                         Command="{x:Bind CheckCommand}"
                                         Style="{StaticResource SubtleButtonStyle}">
@@ -147,21 +146,38 @@
                                             <TextBlock FontSize="13" Text="Check now" />
                                         </StackPanel>
                                     </Button>
-                                    <TextBlock
-                                        Grid.Column="2"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.LiveSetting="Assertive"
-                                        FontSize="12"
-                                        Foreground="{ThemeResource WaitingBrush}"
-                                        Text="{x:Bind Note, Mode=OneWay}"
-                                        TextWrapping="Wrap" />
-                                </Grid>
+                                    <Button AutomationProperties.Name="{x:Bind RemoveName}" Style="{StaticResource SubtleButtonStyle}" Visibility="{x:Bind IsOwn}">
+                                        <StackPanel Orientation="Horizontal" Spacing="9">
+                                            <FontIcon FontSize="12" Glyph="&#xE74D;" />
+                                            <TextBlock FontSize="13" Text="Remove category" />
+                                        </StackPanel>
+                                        <!-- A second click, since all its sources go with it. -->
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="Bottom">
+                                                <MenuFlyoutItem Command="{x:Bind RemoveCategoryCommand}" Text="{x:Bind RemoveName}" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock
+                                    Margin="19,0,16,0"
+                                    AutomationProperties.LiveSetting="Assertive"
+                                    FontSize="12"
+                                    Foreground="{ThemeResource WaitingBrush}"
+                                    Text="{x:Bind Note, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
+            <Button Margin="0,8,0,0" AutomationProperties.Name="Add category" Click="OnAddCategory">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <FontIcon FontSize="12" Glyph="&#xE710;" />
+                    <TextBlock FontSize="13" Text="Add category" />
+                </StackPanel>
+            </Button>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -5,7 +5,8 @@ public sealed class Settings
 {
     public int IntervalMinutes { get; set; } = 30;
 
-    public IReadOnlyList<PhotoCategory> Categories { get; set; } = Enum.GetValues<PhotoCategory>();
+    /// <summary>The categories switched on, the user's own among them.</summary>
+    public IReadOnlyList<string> Categories { get; set; } = PhotoCategory.Shipped;
 
     public IReadOnlyList<PhotoFolder> Folders { get; set; } = [];
 

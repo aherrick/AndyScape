@@ -92,7 +92,7 @@ public sealed partial class CommonsProvider(HttpClient http) : IPhotoProvider
         };
     }
 
-    private static bool Suits(PhotoCategory category, string title, string description, string subjects) =>
+    private static bool Suits(string category, string title, string description, string subjects) =>
         PhotoRules.LooksScenic(title) && !(category == PhotoCategory.Earth ? Astronauts() : NotAView()).IsMatch(subjects)
         && (category != PhotoCategory.Tropical || Tropics().IsMatch($"{title} {description} {subjects}"))
         && (category != PhotoCategory.NightSky || !FromSpace().IsMatch(subjects));

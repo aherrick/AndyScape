@@ -121,7 +121,7 @@ internal sealed class TestApp : IAsyncDisposable
 }
 
 /// <summary>A feed with a given number of photos in each category, named like "a:Space-0".</summary>
-internal sealed class FakeSource(string name, int count, params PhotoCategory[] categories)
+internal sealed class FakeSource(string name, int count, params string[] categories)
 {
     /// <summary>Several can be on the same site.</summary>
     public string? Site { get; init; }
@@ -132,7 +132,7 @@ internal sealed class FakeSource(string name, int count, params PhotoCategory[] 
 
     public SourceException? Failure { get; set; }
 
-    public Task<IReadOnlyList<Photo>> GetPhotosAsync(PhotoCategory category)
+    public Task<IReadOnlyList<Photo>> GetPhotosAsync(string category)
     {
         Requests++;
         return Failure is not null

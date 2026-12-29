@@ -58,7 +58,7 @@ public sealed partial class SourceRow : ObservableObject
         HasProblem = status.Problem is not null;
         Detail = status.Problem ?? _setup;
         Status = status.WaitsUntilUtc is { } until ? $"Skipped until {until.ToLocalTime():t}"
-            : status.AskedUtc?.ToLocalTime() is not { } asked ? "Not asked yet"
+            : status.AskedUtc?.ToLocalTime() is not { } asked ? "Not needed yet"
             : $"{(Photos == 1 ? "1 photo" : $"{Photos:N0} photos")} · {(asked.Date == DateTime.Today ? $"{asked:t}" : $"{asked:MMM d}")}";
     }
 

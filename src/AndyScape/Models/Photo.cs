@@ -2,16 +2,19 @@ using System.Text.Json.Serialization;
 
 namespace AndyScape.Models;
 
-public enum PhotoCategory
+/// <summary>The categories that ship. The user's own go by the name they were given.</summary>
+public static class PhotoCategory
 {
-    Space,
-    Mountains,
-    Water,
-    Cities,
-    Nature,
-    Tropical,
-    Earth,
-    NightSky,
+    public const string Space = "Space";
+    public const string Mountains = "Mountains";
+    public const string Water = "Water";
+    public const string Cities = "Cities";
+    public const string Nature = "Nature";
+    public const string Tropical = "Tropical";
+    public const string Earth = "Earth";
+    public const string NightSky = "NightSky";
+
+    public static IReadOnlyList<string> Shipped { get; } = [Space, Mountains, Water, Cities, Nature, Tropical, Earth, NightSky];
 }
 
 /// <summary>One photo, whichever source it came from. Its details are stored with it, so showing them needs no request.</summary>
@@ -27,7 +30,7 @@ public sealed record Photo
     public string? SourceId { get; init; }
 
     /// <summary>Null for the user's own photos.</summary>
-    public PhotoCategory? Category { get; init; }
+    public string? Category { get; init; }
 
     public required string Title { get; init; }
 

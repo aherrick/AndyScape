@@ -77,7 +77,8 @@ public sealed partial class MainWindow : Window
     {
         if (Page.Content is SourcesView view)
         {
-            view.Sources.Close();
+            view.Close();
+            Settings.Refresh();
             Page.Content = null;
             Home.Visibility = Visibility.Visible;
             AppTitleBar.IsBackButtonVisible = false;

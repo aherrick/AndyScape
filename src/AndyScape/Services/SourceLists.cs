@@ -37,8 +37,14 @@ public sealed class SourceLists
     /// <summary>The sources that ship, then the user's own, including those switched off.</summary>
     public IEnumerable<PhotoSource> All => _shipped.Concat(_settings.OwnSources.Select(s => s with { IsOwn = true }));
 
+    /// <summary>The categories that ship, then the user's own. One of those is there for as long as it has a source.</summary>
+    public IEnumerable<string> Categories => All.Select(s => s.Category).Distinct();
+
     /// <summary>The sources switched on for a category.</summary>
-    public IEnumerable<PhotoSource> For(PhotoCategory category) => All.Where(s => s.Category == category && IsOn(s.Id));
+    public IEnumerable<PhotoSource> For(string category) => All.Where(s => s.Category == category && IsOn(s.Id));
+
+    /// <summary>Whether a new category would be mistaken for one that's already there.</summary>
+    public bool IsTaken(string name) => Categories.Append("My photos").Any(c => Plain(c).Equals(Plain(name), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Whether a source is there and switched on.</summary>
     public bool IsOn(string id) => !_settings.SourcesOff.Contains(id) && All.Any(s => s.Id == id);
@@ -116,7 +122,10 @@ public sealed class SourceLists
     }
 
     /// <summary>Every photo already listed for a category, without asking any source.</summary>
-    public IEnumerable<Photo> Known(PhotoCategory category) => For(category).SelectMany(s => Load(s)?.Photos ?? []);
+    public IEnumerable<Photo> Known(string category) => For(category).SelectMany(s => Load(s)?.Photos ?? []);
+
+    // Spaces don't count, as "Night sky" is NightSky in here.
+    private static string Plain(string name) => name.Replace(" ", "");
 
     private IPhotoProvider ProviderFor(SourceKind kind) => _providers.First(p => p.Kind == kind);
 

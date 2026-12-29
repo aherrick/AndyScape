@@ -28,7 +28,7 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
         var shown = history.ToHashSet();
         bool IsNew(Photo photo) => !skip.Contains(photo.Id) && !shown.Contains(photo.Id);
 
-        List<PhotoCategory?> mix = [.. settings.Categories];
+        List<string?> mix = [.. settings.Categories];
         if (own.Any)
         {
             mix.Add(null);
@@ -37,9 +37,9 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
         // Chance alone would often show two of a kind in a row, so what's in use waits its turn, the latest longest.
         var recent = inUse.Select(p => p.Category).ToList();
         var offered = false;
-        foreach (var choice in Shuffled(mix).OrderBy(recent.LastIndexOf))
+        foreach (var category in Shuffled(mix).OrderBy(recent.LastIndexOf))
         {
-            if (choice is not { } category)
+            if (category is null)
             {
                 if (await own.PickAsync(skip.Contains, history, cancellationToken) is { } photo)
                 {

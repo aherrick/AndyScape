@@ -80,7 +80,7 @@ public partial class App : Application
         _flyout?.Hide();
         _window ??= new MainWindow(
             new RotationViewModel(_rotation!, WindowImageWidth),
-            new SettingsViewModel(_rotation!, _own!, _startup!),
+            new SettingsViewModel(_rotation!, _sources!, _own!, _startup!),
             () => new SourcesViewModel(_rotation!, _sources!, _checker!));
         _window.Open();
     }

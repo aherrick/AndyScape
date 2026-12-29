@@ -273,7 +273,7 @@ public class PhotoTests
     [InlineData("Galactic Dance", "Two galaxies pull at each other.", Space)]
     [InlineData("Ribbons of Light", "Star trails circle above the summit.", NightSky)]
     [InlineData("ALMA’s solitude", "The antennas on the Chajnantor plateau study distant galaxies.", null)]
-    public void ObservatoryPhotos_AreSortedIntoSpaceAndNightSky(string title, string description, PhotoCategory? category) =>
+    public void ObservatoryPhotos_AreSortedIntoSpaceAndNightSky(string title, string description, string? category) =>
         Assert.Equal(category, FeedProvider.Sort(title, description));
 
     [Theory]

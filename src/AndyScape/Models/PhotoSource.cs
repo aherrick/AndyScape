@@ -20,7 +20,7 @@ public enum SourceKind
 /// <param name="Kind">What kind of place it is.</param>
 /// <param name="Query">The words to search for, the name of a Commons category or the address of a feed.</param>
 /// <param name="Name">For a feed, whose it is. The other kinds are known by their site.</param>
-public sealed record PhotoSource(PhotoCategory Category, SourceKind Kind, string Query, string? Name = null)
+public sealed record PhotoSource(string Category, SourceKind Kind, string Query, string? Name = null)
 {
     /// <summary>Added by the user, so they decide what suits them. The ones that ship are checked for people, signs and so on.</summary>
     [JsonIgnore]

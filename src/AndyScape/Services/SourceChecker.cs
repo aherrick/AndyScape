@@ -9,7 +9,7 @@ public sealed class SourceChecker(SourceLists sources, ImageCacheService cache)
     private const int Downloads = 4;
 
     /// <summary>The source, ready to add, or null and the reason it can't be.</summary>
-    public async Task<(PhotoSource? Source, string? Problem)> CheckAsync(PhotoCategory category, SourceKind kind, string text, CancellationToken cancellationToken)
+    public async Task<(PhotoSource? Source, string? Problem)> CheckAsync(string category, SourceKind kind, string text, CancellationToken cancellationToken)
     {
         try
         {

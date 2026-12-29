@@ -32,7 +32,7 @@ Built-in sources skip pictures of people, diagrams and signs as well as their de
 
 ### Add your own
 
-Open a category and choose **Add source**:
+Open a category and choose **Add source**. For photos that fit none of the built-in categories, choose **Add category** at the end of the page instead: give it a name and a first source, and it joins your photo mix with the same share as the others.
 
 | Type | What to enter |
 | --- | --- |
@@ -46,7 +46,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 
 ## Good to know
 
-- AndyScape goes easy on the sites it uses: on its own, it fetches each source's list of photos once a day at most.
+- AndyScape goes easy on the sites it uses: on its own, it fetches a source's list of photos only when it's that source's turn, and once a day at most. Before its first turn, a source says **Not needed yet**.
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.

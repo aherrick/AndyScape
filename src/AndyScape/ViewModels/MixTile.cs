@@ -9,7 +9,7 @@ public sealed partial class MixTile : ObservableObject
 {
     private readonly Action<MixTile>? _changed;
 
-    public MixTile(PhotoCategory category, bool isOn, Action<MixTile> changed)
+    public MixTile(string category, bool isOn, Action<MixTile> changed)
     {
         Category = category;
         (Name, Icon) = CategoryLook.For(category);
@@ -17,7 +17,7 @@ public sealed partial class MixTile : ObservableObject
         _changed = changed;
     }
 
-    public PhotoCategory Category { get; }
+    public string Category { get; }
 
     public string Name { get; }
 

@@ -39,7 +39,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     /// Whether a photo from an observatory shows space or the sky above it. Titles name the object in the picture. When one
     /// doesn't, or it names the place as well, the photo was usually taken from the ground with the telescope in view.
     /// </summary>
-    public static PhotoCategory? Sort(string title, string description)
+    public static string? Sort(string title, string description)
     {
         if (DeepSpace().IsMatch(title) && !FromTheGround().IsMatch(title))
         {

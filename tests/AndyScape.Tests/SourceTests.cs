@@ -14,7 +14,78 @@ public class SourceTests
     public void ShippedSources_AreAllDifferent_AndEveryCategoryHasSeveral()
     {
         Assert.Equal(ShippedSources.All.Count, ShippedSources.All.Select(s => s.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
-        Assert.All(Enum.GetValues<PhotoCategory>(), category => Assert.True(ShippedSources.All.Where(s => s.Category == category).DistinctBy(s => s.Site).Count() >= 2));
+        Assert.All(PhotoCategory.Shipped, category => Assert.True(ShippedSources.All.Where(s => s.Category == category).DistinctBy(s => s.Site).Count() >= 2));
+        Assert.Equal(PhotoCategory.Shipped, ShippedSources.All.Select(s => s.Category).Distinct());
+    }
+
+    [Fact]
+    public async Task SettingsFromBeforeOwnCategories_StillWork()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, NightSky, Water, Space));
+        File.WriteAllText(Path.Combine(app.Store.Folder, "settings.json"), """
+            {
+              "intervalMinutes": 60,
+              "categories": [ "NightSky", "Water" ],
+              "folders": [],
+              "ownSources": [ { "category": "NightSky", "kind": "Commons", "query": "Featured pictures of comets" } ],
+              "sourcesOff": [ "Feed:Water:https://a.example/a" ]
+            }
+            """);
+        await app.LaunchAsync();
+        await app.LaunchAsync();
+        Assert.Equal([NightSky, Water], app.Settings.Categories);
+        Assert.Equal(["Feed:NightSky:https://a.example/a", "Commons:NightSky:Featured pictures of comets"], app.Lists.For(NightSky).Select(s => s.Id));
+        Assert.Empty(app.Lists.For(Water));
+        Assert.Equal([NightSky, Water, Space], app.Lists.Categories);
+    }
+
+    [Fact]
+    public async Task AnOwnCategory_GetsItsShare_AndIsGoneWithItsLastSource()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Water));
+        var mine = new FakeSource("mine", 40, "Castles");
+        app.Sources.Add(mine);
+        app.Settings.Categories = [Water];
+        await app.LaunchAndStartAsync();
+        Assert.Equal([Water], app.Lists.Categories);
+        await app.Rotation.SetMixAsync(s => (s.OwnSources, s.Categories) = ([.. mine.All], [Water, "Castles"]));
+
+        // It's still there after a restart, and takes turns with the other one.
+        await app.LaunchAsync();
+        Assert.Equal([Water, "Castles"], app.Lists.Categories);
+        List<string?> shown = [];
+        for (var i = 0; i < 10; i++)
+        {
+            await app.Rotation.NextAsync();
+            await app.Rotation.Filling;
+            shown.Add(app.Rotation.Current!.Category);
+        }
+
+        Assert.InRange(shown.Count(c => c == "Castles"), 4, 5);
+        Assert.Contains(app.Store.State.Upcoming, p => p.Category == "Castles");
+
+        await app.Rotation.SetMixAsync(s => (s.OwnSources, s.Categories) = ([], [Water]));
+        await app.Rotation.Filling;
+        Assert.Equal([Water], app.Lists.Categories);
+        Assert.Equal(2, app.Store.State.Upcoming.Count);
+        Assert.All(app.Store.State.Upcoming, p => Assert.Equal(Water, p.Category));
+    }
+
+    [Theory]
+    [InlineData("space", true)]
+    [InlineData(" Night Sky ", true)]
+    [InlineData("NightSky", true)]
+    [InlineData("my photos", true)]
+    [InlineData("castles", true)]
+    [InlineData("Castles at night", false)]
+    [InlineData("Night", false)]
+    [InlineData("", false)]
+    public void ANewCategory_NeedsANameOfItsOwn(string name, bool isTaken)
+    {
+        var folder = Directory.CreateTempSubdirectory("AndyScape-test-").FullName;
+        var settings = new Settings { OwnSources = [new("Castles", Commons, "Featured pictures of castles")] };
+        Assert.Equal(isTaken, new SourceLists(settings, ShippedSources.All, [], folder, TimeProvider.System).IsTaken(name));
+        Directory.Delete(folder);
     }
 
     [Fact]
@@ -23,7 +94,7 @@ public class SourceTests
         await using var app = new TestApp(new FakeSource("a", 40, Water, Cities, Earth));
         app.Settings.Categories = [Water, Cities, Earth];
         await app.LaunchAndStartAsync();
-        List<PhotoCategory?> shown = [app.Rotation.Current!.Category];
+        List<string?> shown = [app.Rotation.Current!.Category];
         for (var i = 0; i < 12; i++)
         {
             await app.Rotation.NextAsync();

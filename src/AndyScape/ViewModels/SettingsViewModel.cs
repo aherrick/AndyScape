@@ -12,6 +12,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private static readonly int[] Minutes = [15, 30, 60, 6 * 60, 24 * 60];
 
     private readonly RotationService _rotation;
+    private readonly SourceLists _sources;
     private readonly LocalPhotos _own;
     private readonly StartupService _startup;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
@@ -19,14 +20,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     // While this class sets a value itself, there's nothing to apply.
     private bool _isLoading;
 
-    public SettingsViewModel(RotationService rotation, LocalPhotos own, StartupService startup)
+    public SettingsViewModel(RotationService rotation, SourceLists sources, LocalPhotos own, StartupService startup)
     {
         _rotation = rotation;
+        _sources = sources;
         _own = own;
         _startup = startup;
         _isLoading = true;
         Note = "";
-        Tiles = [.. Enum.GetValues<PhotoCategory>().Select(c => new MixTile(c, rotation.Settings.Categories.Contains(c), t => OnMixChanged(() => t.IsOn = true)))];
         Folders = [.. rotation.Settings.Folders.Select(Row)];
         IntervalIndex = Array.IndexOf(Minutes, rotation.Settings.IntervalMinutes);
         _isLoading = false;
@@ -35,7 +36,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         Refresh();
     }
 
-    public IReadOnlyList<MixTile> Tiles { get; }
+    public ObservableCollection<MixTile> Tiles { get; } = [];
 
     public ObservableCollection<FolderRow> Folders { get; }
 
@@ -54,10 +55,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial string Note { get; private set; }
 
-    /// <summary>Reads again what may have changed outside this window.</summary>
+    /// <summary>Reads again what may have changed elsewhere, such as the categories on the page with the sources.</summary>
     public void Refresh()
     {
         ReadStartup();
+        ReadCategories();
         DescribeFolders();
     }
 
@@ -90,6 +92,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     private void ReadStartup() => Quietly(() => StartsWithWindows = _startup.IsOn);
+
+    private void ReadCategories()
+    {
+        var categories = _sources.Categories.ToArray();
+        foreach (var tile in Tiles.Where(t => !categories.Contains(t.Category)).ToArray())
+        {
+            Tiles.Remove(tile);
+        }
+
+        foreach (var category in categories.Except(Tiles.Select(t => t.Category)).ToArray())
+        {
+            Tiles.Add(new MixTile(category, _rotation.Settings.Categories.Contains(category), t => OnMixChanged(() => t.IsOn = true)));
+        }
+    }
 
     private FolderRow Row(PhotoFolder folder) => new(folder, f => OnMixChanged(() => f.IsOn = true), Remove);
 

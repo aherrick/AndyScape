@@ -10,12 +10,19 @@
     PrimaryButtonText="Add"
     Style="{StaticResource DefaultContentDialogStyle}">
     <StackPanel Width="420" Spacing="12">
+        <TextBox
+            x:Name="Category"
+            Header="Name"
+            MaxLength="24"
+            PlaceholderText="Castles"
+            TextChanged="OnTextChanged"
+            Visibility="Collapsed" />
         <ComboBox
             x:Name="Types"
             HorizontalAlignment="Stretch"
             Header="Type"
             SelectionChanged="OnTypeChanged" />
-        <TextBox x:Name="Query" IsSpellCheckEnabled="False" TextChanged="OnQueryChanged" />
+        <TextBox x:Name="Query" IsSpellCheckEnabled="False" TextChanged="OnTextChanged" />
         <TextBlock
             x:Name="Hint"
             FontSize="12"

@@ -45,7 +45,7 @@
                         <ControlTemplate TargetType="CheckBox">
                             <Border
                                 x:Name="Tile"
-                                Padding="12,0"
+                                Padding="10,0"
                                 Background="{ThemeResource ControlFillColorDefaultBrush}"
                                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                 BorderThickness="1"
@@ -95,7 +95,7 @@
                                         </VisualState>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
-                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="9">
+                                <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="8">
                                     <Path
                                         x:Name="Picture"
                                         Width="20"
