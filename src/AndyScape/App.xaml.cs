@@ -65,8 +65,7 @@ public partial class App : Application
         SystemEvents.TimeChanged += OnTimeChanged;
         NetworkInformation.NetworkStatusChanged += OnNetworkChanged;
 
-        // Until the user has started it once there's nothing to do in the tray, so the window opens whatever was asked.
-        if (!_tray || !_rotation.Started)
+        if (!_tray)
         {
             ShowWindow();
         }
@@ -76,12 +75,13 @@ public partial class App : Application
 
     private void ShowWindow()
     {
+        // The window wouldn't close while there's a menu.
+        _trayIcon!.CloseMenu();
         _flyout?.Hide();
         _window ??= new MainWindow(
             new RotationViewModel(_rotation!, WindowImageWidth),
             new SettingsViewModel(_rotation!, _own!, _startup!),
-            () => new SourcesViewModel(_rotation!, _sources!, _checker!),
-            Quit);
+            () => new SourcesViewModel(_rotation!, _sources!, _checker!));
         _window.Open();
     }
 

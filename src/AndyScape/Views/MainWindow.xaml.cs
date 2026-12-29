@@ -9,21 +9,19 @@ using Windows.Graphics;
 
 namespace AndyScape.Views;
 
-/// <summary>The one window: the photo, the mix and the settings. Closing it hides it, so photos keep changing.</summary>
+/// <summary>The one window: the photo, the mix and the settings. Closing it hides it, and AndyScape goes on in the tray.</summary>
 public sealed partial class MainWindow : Window
 {
     private const int StartWidth = 700;
     private const int StartHeight = 718;
 
     private readonly Func<SourcesViewModel> _openSources;
-    private readonly Action _quit;
 
-    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Func<SourcesViewModel> openSources, Action quit)
+    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Func<SourcesViewModel> openSources)
     {
         Rotation = rotation;
         Settings = settings;
         _openSources = openSources;
-        _quit = quit;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -53,14 +51,6 @@ public sealed partial class MainWindow : Window
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         args.Cancel = true;
-
-        // Nobody asked for photos on the desktop yet, so there's nothing to stay around for.
-        if (!Rotation.IsStarted)
-        {
-            _quit();
-            return;
-        }
-
         AppWindow.Hide();
         Rotation.Hide();
         CloseSources();

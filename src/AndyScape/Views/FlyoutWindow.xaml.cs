@@ -1,6 +1,8 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 using AndyScape.ViewModels;
+using Microsoft.UI;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -12,11 +14,14 @@ namespace AndyScape.Views;
 public sealed partial class FlyoutWindow : Window
 {
     private const int Margin = 12;
+    private const int TaskbarHeight = 48;
+    private const int IconSize = 16;
     private const int SameClick = 300;
 
     private readonly Action _showWindow;
     private readonly Action _quit;
-    private Rectangle _iconWindow;
+    private readonly DispatcherQueueTimer _doubleClick;
+    private Point _icon;
     private long _hiddenAt;
 
     public FlyoutWindow(RotationViewModel rotation, Action showWindow, Action quit)
@@ -34,6 +39,11 @@ public sealed partial class FlyoutWindow : Window
         var round = 2;
         _ = DwmSetWindowAttribute(Handle, 33, round, sizeof(int)); // corner preference
         Activated += OnActivated;
+
+        _doubleClick = DispatcherQueue.CreateTimer();
+        _doubleClick.Interval = TimeSpan.FromMilliseconds(GetDoubleClickTime());
+        _doubleClick.IsRepeating = false;
+        _doubleClick.Tick += (_, _) => Cover.Visibility = Visibility.Collapsed;
     }
 
     public RotationViewModel Rotation { get; }
@@ -49,11 +59,13 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
-        _iconWindow = WindowAt(icon);
         Rotation.Show();
         Bindings.Update();
         Panel.Measure(new(Panel.Width, double.PositiveInfinity));
         Place(Panel.DesiredSize.Height);
+        _icon = icon;
+        Cover.Visibility = Visibility.Visible;
+        _doubleClick.Start();
         AppWindow.Show();
         Activate();
         SetForegroundWindow(Handle);
@@ -72,42 +84,46 @@ public sealed partial class FlyoutWindow : Window
 
     public GridLength SecondColumn(bool isUsed) => isUsed ? new(1, GridUnitType.Star) : new(0);
 
-    /// <summary>
-    /// By the clock: the bottom right, unless the taskbar is at the top or on the left. The icon stays uncovered, or the second
-    /// half of a double-click on it would press a button here. It may be among the hidden icons, whose panel stays open, or on
-    /// a taskbar that hides itself.
-    /// </summary>
+    /// <summary>By the clock: the bottom right, unless the taskbar is at the top or on the left.</summary>
     private void Place(double contentHeight)
     {
-        var scale = GetDpiForWindow(Handle) / 96.0;
+        // The display's scale rather than the window's: while it's hidden, a window may not hear of a new one.
         var display = DisplayArea.Primary;
+        _ = GetDpiForMonitor(Win32Interop.GetMonitorFromDisplayId(display.DisplayId), 0, out var dpi, out _);
+        var scale = dpi / 96.0;
         var area = display.WorkArea;
+        if (area == display.OuterBounds)
+        {
+            // The taskbar hides itself. Its place stays free, though: it's still there after a click on the icon.
+            area.Height -= (int)(TaskbarHeight * scale);
+        }
+
         var margin = (int)(Margin * scale);
         var width = (int)Math.Ceiling(Panel.Width * scale);
         var height = Math.Min((int)Math.Ceiling(contentHeight * scale), area.Height - (2 * margin));
         var x = area.X > display.OuterBounds.X ? area.X + margin : area.X + area.Width - width - margin;
         var y = area.Y > display.OuterBounds.Y ? area.Y + margin : area.Y + area.Height - height - margin;
-        if (new Rectangle(x, y, width, height).IntersectsWith(_iconWindow))
-        {
-            if (_iconWindow.X - width > area.X)
-            {
-                x = _iconWindow.X - width;
-            }
-            else
-            {
-                y = _iconWindow.Y - height - margin;
-            }
-        }
-
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
     }
 
-    /// <summary>The window at a point on the display, with everything around it: the taskbar or the panel with the hidden icons.</summary>
-    private static Rectangle WindowAt(Point point)
+    /// <summary>
+    /// The hidden icons are right where this opens, so the second half of a double-click on one lands here. It's for the icon,
+    /// not for the button that's now in its place.
+    /// </summary>
+    private void OnCover(object sender, PointerRoutedEventArgs e)
     {
-        const uint whole = 2;
-        _ = GetWindowRect(GetAncestor(WindowFromPoint(new(point.X, point.Y)), whole), out var edges);
-        return Rectangle.FromLTRB(edges.Left, edges.Top, edges.Right, edges.Bottom);
+        var pointer = e.GetCurrentPoint(null);
+        var scale = Cover.XamlRoot.RasterizationScale;
+        var x = AppWindow.Position.X + (pointer.Position.X * scale) - _icon.X;
+        var y = AppWindow.Position.Y + (pointer.Position.Y * scale) - _icon.Y;
+        if (Math.Max(Math.Abs(x), Math.Abs(y)) > IconSize * scale)
+        {
+            Cover.Visibility = Visibility.Collapsed;
+        }
+        else if (pointer.Properties.IsLeftButtonPressed)
+        {
+            _showWindow();
+        }
     }
 
     private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e) => Place(e.NewSize.Height);
@@ -135,24 +151,13 @@ public sealed partial class FlyoutWindow : Window
     [LibraryImport("dwmapi.dll")]
     private static partial int DwmSetWindowAttribute(nint window, int attribute, in int value, int size);
 
-    [LibraryImport("user32.dll")]
-    private static partial uint GetDpiForWindow(nint window);
+    [LibraryImport("shcore.dll")]
+    private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
 
     [LibraryImport("user32.dll")]
-    private static partial nint WindowFromPoint(Pixel point);
-
-    [LibraryImport("user32.dll")]
-    private static partial nint GetAncestor(nint window, uint which);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(nint window, out Edges edges);
+    private static partial uint GetDoubleClickTime();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
-
-    private readonly record struct Pixel(int X, int Y);
-
-    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
 }

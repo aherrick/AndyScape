@@ -3,11 +3,9 @@ using System.Runtime.InteropServices;
 using System.Windows.Input;
 using AndyScape.Providers;
 using AndyScape.ViewModels;
-using AndyScape.Views;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
-using Microsoft.UI.Xaml.Controls;
 
 namespace AndyScape.Services;
 
@@ -29,11 +27,12 @@ public sealed partial class TrayService : IDisposable
     private readonly AsyncRelayCommand _update;
     private readonly RelayCommand _exit;
     private readonly TaskbarIcon _icon;
-    private TrayMenu? _menu;
     private string _text = "AndyScape";
     private int _turn;
     private Action<Point>? _answer;
     private long _answeredAt;
+    private Point? _menuAt;
+    private bool _isMenuOpen;
 
     public TrayService(RotationViewModel rotation, StartupService startup, Action<Point> toggleFlyout, Action showWindow, Action quit)
     {
@@ -67,11 +66,13 @@ public sealed partial class TrayService : IDisposable
         rotation.Show();
     }
 
+    /// <summary>Closes the menu if there's one. Windows leaves it open when another program comes to the front.</summary>
+    public void CloseMenu() => EndMenu();
+
     public void Dispose()
     {
         _rotation.Hide();
         _icon.Dispose();
-        _menu?.Close();
     }
 
     /// <summary>
@@ -102,34 +103,63 @@ public sealed partial class TrayService : IDisposable
         {
             _answer = answer;
             _answeredAt = Environment.TickCount64;
+            CloseMenu();
             answer(at);
         }
     }
 
     private void OpenMenu(Point at)
     {
-        // Not made earlier, as Windows can't make its window while there's no taskbar.
-        _menu ??= new TrayMenu();
-        _menu.Open(MenuItems(), at.X, at.Y);
+        _menuAt = at;
+        if (_isMenuOpen)
+        {
+            // The one that's still open is about to close. Then it's this one's turn.
+            return;
+        }
+
+        _isMenuOpen = true;
+        while (_menuAt is { } place)
+        {
+            _menuAt = null;
+            ShowMenu(place);
+        }
+
+        _isMenuOpen = false;
+    }
+
+    /// <summary>Shows Windows' own kind of menu, as other tray icons do. It comes back once something was chosen, or nothing.</summary>
+    private void ShowMenu(Point at)
+    {
+        var menu = new PopupMenu();
+        foreach (var item in MenuItems())
+        {
+            menu.Items.Add(item);
+        }
+
+        // Only what's in front hears about a click elsewhere, which closes the menu.
+        var window = _icon.TrayIcon.WindowHandle;
+        WindowUtilities.SetForegroundWindow(window);
+        FollowTheme();
+        menu.Show(window, at.X, at.Y);
     }
 
     /// <summary>What can be done right now. The menu is made anew each time, so nothing has to keep it up to date.</summary>
-    private IEnumerable<MenuFlyoutItemBase> MenuItems()
+    private IEnumerable<PopupItem> MenuItems()
     {
-        yield return Item("Open AndyScape", "\uE737", _open);
-        yield return new MenuFlyoutSeparator();
-        yield return Item(_rotation.Main.Name, _rotation.Main.Glyph, _rotation.Main.Command);
+        yield return Item("Open AndyScape", _open);
+        yield return new PopupMenuSeparator();
+        yield return Item(_rotation.Main.Name, _rotation.Main.Command);
         if (_rotation.Other is { } other)
         {
-            yield return Item(other.Name, other.Glyph, other.Command);
+            yield return Item(other.Name, other.Command);
         }
 
-        yield return Item(_rotation.SourceName, "\uE8A7", _rotation.OpenSourceCommand);
-        yield return new MenuFlyoutSeparator();
-        yield return new ToggleMenuFlyoutItem { Text = "Start with Windows", IsChecked = _startup.IsOn, Command = _toggleStartup };
-        yield return Item("Check for updates", "\uE72C", _update);
-        yield return new MenuFlyoutSeparator();
-        yield return Item("Exit AndyScape", "\uEA39", _exit);
+        yield return Item(_rotation.SourceName, _rotation.OpenSourceCommand);
+        yield return new PopupMenuSeparator();
+        yield return Item("Start with Windows", _toggleStartup, isChecked: _startup.IsOn);
+        yield return Item("Check for updates", _update);
+        yield return new PopupMenuSeparator();
+        yield return Item("Exit AndyScape", _exit);
     }
 
     private void Refresh()
@@ -172,7 +202,19 @@ public sealed partial class TrayService : IDisposable
         }
     }
 
-    private static MenuFlyoutItem Item(string text, string glyph, ICommand command) => new() { Text = text, Icon = new FontIcon { Glyph = glyph }, Command = command };
+    private static PopupMenuItem Item(string text, ICommand command, bool isChecked = false) =>
+        new(text, (_, _) => command.Execute(null)) { Enabled = command.CanExecute(null), Checked = isChecked };
+
+    /// <summary>
+    /// Menus stay light in a dark Windows unless an app asks for this. Windows has no documented way to, but many apps use
+    /// this one, and so will the next version of H.NotifyIcon.
+    /// </summary>
+    private static void FollowTheme()
+    {
+        const int allowDark = 1;
+        _ = SetPreferredAppMode(allowDark);
+        FlushMenuThemes();
+    }
 
     /// <summary>The size of icons on the taskbar, which grows with the display's scale.</summary>
     private static Size SmallIconSize()
@@ -183,4 +225,14 @@ public sealed partial class TrayService : IDisposable
 
     [LibraryImport("user32.dll")]
     private static partial int GetSystemMetrics(int index);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool EndMenu();
+
+    [LibraryImport("uxtheme.dll", EntryPoint = "#135")]
+    private static partial int SetPreferredAppMode(int mode);
+
+    [LibraryImport("uxtheme.dll", EntryPoint = "#136")]
+    private static partial void FlushMenuThemes();
 }

@@ -303,9 +303,8 @@
                         VerticalAlignment="Center"
                         FontSize="13"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Text="Close to keep rotating in the system tray."
-                        TextWrapping="Wrap"
-                        Visibility="{x:Bind Rotation.IsStarted, Mode=OneWay}" />
+                        Text="Closing this window keeps AndyScape in the system tray."
+                        TextWrapping="Wrap" />
                     <HyperlinkButton Grid.Column="1" AutomationProperties.Name="Windows background settings" Click="OnBackgroundSettings">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock FontSize="13" Text="Windows background settings" />
