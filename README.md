@@ -12,7 +12,7 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 2. AndyScape opens with a photo to look at. Your desktop stays as it is until you choose **Start rotation**.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily.
 
-Close the window, and AndyScape goes on in the tray. Click its icon for the photo's story, **Next photo** and **Pause**. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**.
+Close the window, and AndyScape goes on in the tray. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
 
 ## Photo sources
 
