@@ -112,15 +112,13 @@ public sealed partial class FlyoutWindow : Window
     /// </summary>
     private void OnCover(object sender, PointerRoutedEventArgs e)
     {
-        var pointer = e.GetCurrentPoint(null);
-        var scale = Cover.XamlRoot.RasterizationScale;
-        var x = AppWindow.Position.X + (pointer.Position.X * scale) - _icon.X;
-        var y = AppWindow.Position.Y + (pointer.Position.Y * scale) - _icon.Y;
-        if (Math.Max(Math.Abs(x), Math.Abs(y)) > IconSize * scale)
+        // What comes first may still have the pointer's place from the last time this was open, so Windows is asked instead.
+        _ = GetCursorPos(out var pointer);
+        if (Math.Max(Math.Abs(pointer.X - _icon.X), Math.Abs(pointer.Y - _icon.Y)) > IconSize * Cover.XamlRoot.RasterizationScale)
         {
             Cover.Visibility = Visibility.Collapsed;
         }
-        else if (pointer.Properties.IsLeftButtonPressed)
+        else if (e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
         {
             _showWindow();
         }
@@ -155,9 +153,14 @@ public sealed partial class FlyoutWindow : Window
     private static partial int GetDpiForMonitor(nint monitor, int kind, out uint x, out uint y);
 
     [LibraryImport("user32.dll")]
+    private static partial int GetCursorPos(out Pointer pointer);
+
+    [LibraryImport("user32.dll")]
     private static partial uint GetDoubleClickTime();
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
+
+    private record struct Pointer(int X, int Y);
 }
