@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
 using AndyScape.ViewModels;
 using Microsoft.UI.Windowing;
@@ -15,6 +16,7 @@ public sealed partial class FlyoutWindow : Window
 
     private readonly Action _showWindow;
     private readonly Action _quit;
+    private Rectangle _iconWindow;
     private long _hiddenAt;
 
     public FlyoutWindow(RotationViewModel rotation, Action showWindow, Action quit)
@@ -23,7 +25,11 @@ public sealed partial class FlyoutWindow : Window
         _showWindow = showWindow;
         _quit = quit;
         InitializeComponent();
-        AppWindow.SetPresenter(OverlappedPresenter.CreateForContextMenu());
+
+        // Some windows are always in front, such as a video that keeps playing in the corner.
+        var presenter = OverlappedPresenter.CreateForContextMenu();
+        presenter.IsAlwaysOnTop = true;
+        AppWindow.SetPresenter(presenter);
         AppWindow.IsShownInSwitchers = false;
         var round = 2;
         _ = DwmSetWindowAttribute(Handle, 33, round, sizeof(int)); // corner preference
@@ -34,7 +40,7 @@ public sealed partial class FlyoutWindow : Window
 
     private nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
 
-    public void Toggle()
+    public void Toggle(Point icon)
     {
         // Clicking the tray icon takes the focus away first, which already hid the flyout. That same click shouldn't reopen it.
         if (AppWindow.IsVisible || Environment.TickCount64 - _hiddenAt < SameClick)
@@ -43,6 +49,7 @@ public sealed partial class FlyoutWindow : Window
             return;
         }
 
+        _iconWindow = WindowAt(icon);
         Rotation.Show();
         Bindings.Update();
         Panel.Measure(new(Panel.Width, double.PositiveInfinity));
@@ -65,7 +72,11 @@ public sealed partial class FlyoutWindow : Window
 
     public GridLength SecondColumn(bool isUsed) => isUsed ? new(1, GridUnitType.Star) : new(0);
 
-    /// <summary>By the clock: the bottom right, unless the taskbar is at the top or on the left.</summary>
+    /// <summary>
+    /// By the clock: the bottom right, unless the taskbar is at the top or on the left. The icon stays uncovered, or the second
+    /// half of a double-click on it would press a button here. It may be among the hidden icons, whose panel stays open, or on
+    /// a taskbar that hides itself.
+    /// </summary>
     private void Place(double contentHeight)
     {
         var scale = GetDpiForWindow(Handle) / 96.0;
@@ -76,7 +87,27 @@ public sealed partial class FlyoutWindow : Window
         var height = Math.Min((int)Math.Ceiling(contentHeight * scale), area.Height - (2 * margin));
         var x = area.X > display.OuterBounds.X ? area.X + margin : area.X + area.Width - width - margin;
         var y = area.Y > display.OuterBounds.Y ? area.Y + margin : area.Y + area.Height - height - margin;
+        if (new Rectangle(x, y, width, height).IntersectsWith(_iconWindow))
+        {
+            if (_iconWindow.X - width > area.X)
+            {
+                x = _iconWindow.X - width;
+            }
+            else
+            {
+                y = _iconWindow.Y - height - margin;
+            }
+        }
+
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+    }
+
+    /// <summary>The window at a point on the display, with everything around it: the taskbar or the panel with the hidden icons.</summary>
+    private static Rectangle WindowAt(Point point)
+    {
+        const uint whole = 2;
+        _ = GetWindowRect(GetAncestor(WindowFromPoint(new(point.X, point.Y)), whole), out var edges);
+        return Rectangle.FromLTRB(edges.Left, edges.Top, edges.Right, edges.Bottom);
     }
 
     private void OnPanelSizeChanged(object sender, SizeChangedEventArgs e) => Place(e.NewSize.Height);
@@ -108,6 +139,20 @@ public sealed partial class FlyoutWindow : Window
     private static partial uint GetDpiForWindow(nint window);
 
     [LibraryImport("user32.dll")]
+    private static partial nint WindowFromPoint(Pixel point);
+
+    [LibraryImport("user32.dll")]
+    private static partial nint GetAncestor(nint window, uint which);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetWindowRect(nint window, out Edges edges);
+
+    [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint window);
+
+    private readonly record struct Pixel(int X, int Y);
+
+    private readonly record struct Edges(int Left, int Top, int Right, int Bottom);
 }

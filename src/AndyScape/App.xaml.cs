@@ -1,3 +1,4 @@
+using System.Drawing;
 using AndyScape.Providers;
 using AndyScape.Services;
 using AndyScape.ViewModels;
@@ -83,10 +84,10 @@ public partial class App : Application
         _window.Open();
     }
 
-    private void ToggleFlyout()
+    private void ToggleFlyout(Point icon)
     {
         _flyout ??= new FlyoutWindow(new RotationViewModel(_rotation!, FlyoutImageWidth), ShowWindow, Quit);
-        _flyout.Toggle();
+        _flyout.Toggle(icon);
     }
 
     private void Quit()

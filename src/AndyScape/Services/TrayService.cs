@@ -1,17 +1,20 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
+using System.Windows.Input;
 using AndyScape.Providers;
 using AndyScape.ViewModels;
 using AndyScape.Views;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
 using H.NotifyIcon.Core;
-using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
 namespace AndyScape.Services;
 
-/// <summary>The icon by the clock: the photo's title on hover, the flyout on a click and a short menu on a right-click.</summary>
+/// <summary>
+/// The icon by the clock: the photo's title on hover, the flyout on a click, the window on a double-click and a short menu on
+/// a right-click.
+/// </summary>
 public sealed partial class TrayService : IDisposable
 {
     // Windows cuts tooltips off at 127 characters.
@@ -21,52 +24,45 @@ public sealed partial class TrayService : IDisposable
 
     private readonly RotationViewModel _rotation;
     private readonly StartupService _startup;
-    private readonly Action _quit;
+    private readonly RelayCommand _open;
+    private readonly RelayCommand _toggleStartup;
+    private readonly AsyncRelayCommand _update;
+    private readonly RelayCommand _exit;
     private readonly TaskbarIcon _icon;
-    private readonly MenuFlyout _choices;
-    private readonly MenuFlyoutItem _main = new();
-    private readonly MenuFlyoutItem _other = new();
-    private readonly MenuFlyoutItem _source = new() { Icon = Symbol("\uE8A7") };
-    private readonly ToggleMenuFlyoutItem _starts = new() { Text = "Start with Windows" };
     private TrayMenu? _menu;
-    private string _text = "";
+    private string _text = "AndyScape";
     private int _turn;
-    private long _menuOpenedAt;
+    private Action<Point>? _answer;
+    private long _answeredAt;
 
-    public TrayService(RotationViewModel rotation, StartupService startup, Action toggleFlyout, Action showWindow, Action quit)
+    public TrayService(RotationViewModel rotation, StartupService startup, Action<Point> toggleFlyout, Action showWindow, Action quit)
     {
         _rotation = rotation;
         _startup = startup;
-        _quit = quit;
-        _starts.Click += (_, _) => ToggleStartup();
-        _icon = new TaskbarIcon
-        {
-            Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"), SmallIconSize()),
-            LeftClickCommand = new RelayCommand(toggleFlyout),
-            NoLeftClickDelay = true,
-        };
-        _choices = new MenuFlyout
-        {
-            Items =
-            {
-                new MenuFlyoutItem { Text = "Open AndyScape", Icon = Symbol("\uE737"), Command = new RelayCommand(showWindow) },
-                new MenuFlyoutSeparator(),
-                _main,
-                _other,
-                _source,
-                new MenuFlyoutSeparator(),
-                _starts,
-                new MenuFlyoutItem { Text = "Check for updates", Icon = Symbol("\uE72C"), Command = new AsyncRelayCommand(UpdateAsync) },
-                new MenuFlyoutSeparator(),
-                new MenuFlyoutItem { Text = "Exit AndyScape", Icon = Symbol("\uEA39"), Command = new RelayCommand(quit) },
-            },
-        };
+        _open = new RelayCommand(showWindow);
+        _toggleStartup = new RelayCommand(ToggleStartup);
+        _update = new AsyncRelayCommand(UpdateAsync);
+        _exit = new RelayCommand(quit);
+        _icon = new TaskbarIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"), SmallIconSize()) };
 
         var clicks = _icon.TrayIcon.MessageWindow;
-        clicks.MouseEventReceived += (_, e) => OpenMenu(e.MouseEvent == MouseEvent.IconRightMouseUp, e.Point);
-        clicks.KeyboardEventReceived += (_, e) => OpenMenu(e.KeyboardEvent == KeyboardEvent.ContextMenu, e.Point);
+        clicks.MouseEventReceived += (_, e) => Answer(e.Point, e.MouseEvent switch
+        {
+            MouseEvent.IconLeftMouseUp => toggleFlyout,
+            MouseEvent.IconDoubleClick => _ => showWindow(),
+            MouseEvent.IconRightMouseUp => OpenMenu,
+            _ => null,
+        });
+        clicks.KeyboardEventReceived += (_, e) => Answer(e.Point, e.KeyboardEvent switch
+        {
+            KeyboardEvent.KeySelect => toggleFlyout,
+            KeyboardEvent.ContextMenu => OpenMenu,
+            _ => null,
+        });
         clicks.TaskbarCreated += (_, _) => _ = ShowIconAsync();
 
+        // To screen readers, an icon's first text is its name, and what comes later is added to it.
+        _ = ShowIconAsync();
         rotation.PropertyChanged += (_, _) => Refresh();
         rotation.Show();
     }
@@ -75,6 +71,7 @@ public sealed partial class TrayService : IDisposable
     {
         _rotation.Hide();
         _icon.Dispose();
+        _menu?.Close();
     }
 
     /// <summary>
@@ -98,30 +95,47 @@ public sealed partial class TrayService : IDisposable
         _icon.ForceCreate(enablesEfficiencyMode: false);
     }
 
-    private void OpenMenu(bool isAsked, Point at)
+    private void Answer(Point at, Action<Point>? answer)
     {
         // Windows reports a right-click twice, as one from the mouse and one from the keyboard.
-        if (isAsked && Environment.TickCount64 - _menuOpenedAt > SameClick)
+        if (answer is not null && (answer != _answer || Environment.TickCount64 - _answeredAt > SameClick))
         {
-            _menuOpenedAt = Environment.TickCount64;
-
-            // Task Manager and Windows Settings can change this too, so it's read again.
-            _starts.IsChecked = _startup.IsOn;
-
-            // Not made earlier, as Windows can't make its window while there's no taskbar.
-            _menu ??= new TrayMenu(_choices);
-            _menu.Open(at.X, at.Y);
+            _answer = answer;
+            _answeredAt = Environment.TickCount64;
+            answer(at);
         }
+    }
+
+    private void OpenMenu(Point at)
+    {
+        // Not made earlier, as Windows can't make its window while there's no taskbar.
+        _menu ??= new TrayMenu();
+        _menu.Open(MenuItems(), at.X, at.Y);
+    }
+
+    /// <summary>What can be done right now. The menu is made anew each time, so nothing has to keep it up to date.</summary>
+    private IEnumerable<MenuFlyoutItemBase> MenuItems()
+    {
+        yield return Item("Open AndyScape", "\uE737", _open);
+        yield return new MenuFlyoutSeparator();
+        yield return Item(_rotation.Main.Name, _rotation.Main.Glyph, _rotation.Main.Command);
+        if (_rotation.Other is { } other)
+        {
+            yield return Item(other.Name, other.Glyph, other.Command);
+        }
+
+        yield return Item(_rotation.SourceName, "\uE8A7", _rotation.OpenSourceCommand);
+        yield return new MenuFlyoutSeparator();
+        yield return new ToggleMenuFlyoutItem { Text = "Start with Windows", IsChecked = _startup.IsOn, Command = _toggleStartup };
+        yield return Item("Check for updates", "\uE72C", _update);
+        yield return new MenuFlyoutSeparator();
+        yield return Item("Exit AndyScape", "\uEA39", _exit);
     }
 
     private void Refresh()
     {
         _text = string.Join('\n', new[] { PhotoRules.Shorten(_rotation.Title, TitleLength), PhotoRules.Shorten(_rotation.Location, PlaceLength), _rotation.Status }.Where(line => line.Length > 0));
         _ = ShowIconAsync();
-        Show(_main, _rotation.Main);
-        Show(_other, _rotation.Other);
-        _source.Text = _rotation.SourceName;
-        _source.Command = _rotation.OpenSourceCommand;
     }
 
     private void ToggleStartup()
@@ -130,8 +144,6 @@ public sealed partial class TrayService : IDisposable
         {
             Notify("Windows didn’t allow AndyScape to change that.");
         }
-
-        _starts.IsChecked = _startup.IsOn;
     }
 
     private async Task UpdateAsync()
@@ -139,7 +151,7 @@ public sealed partial class TrayService : IDisposable
         var dispatcher = _icon.DispatcherQueue;
         if (await Task.Run(() => Updates.TryUpdateAsync(message => dispatcher.TryEnqueue(() => Notify(message)))))
         {
-            _quit();
+            _exit.Execute(null);
         }
     }
 
@@ -160,18 +172,7 @@ public sealed partial class TrayService : IDisposable
         }
     }
 
-    private static void Show(MenuFlyoutItem item, Choice? choice)
-    {
-        item.Visibility = choice is null ? Visibility.Collapsed : Visibility.Visible;
-        if (choice is not null)
-        {
-            item.Text = choice.Name;
-            item.Icon = Symbol(choice.Glyph);
-            item.Command = choice.Command;
-        }
-    }
-
-    private static FontIcon Symbol(string glyph) => new() { Glyph = glyph };
+    private static MenuFlyoutItem Item(string text, string glyph, ICommand command) => new() { Text = text, Icon = new FontIcon { Glyph = glyph }, Command = command };
 
     /// <summary>The size of icons on the taskbar, which grows with the display's scale.</summary>
     private static Size SmallIconSize()
