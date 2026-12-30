@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Graphics;
+using Windows.UI;
 
 namespace AndyScape.Views;
 
@@ -36,8 +37,9 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"));
 
-        // Otherwise its buttons stay black when Windows turns dark while AndyScape is running.
-        AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
+        var page = (FrameworkElement)Content;
+        page.ActualThemeChanged += (_, _) => ColorButtons(page.ActualTheme == ElementTheme.Dark);
+        ColorButtons(page.ActualTheme == ElementTheme.Dark);
         AppWindow.Closing += OnClosing;
 
         // Without its content, there's nothing to measure yet.
@@ -81,6 +83,24 @@ public sealed partial class MainWindow : Window
         Fit();
         Activate();
         SetForegroundWindow(Handle);
+    }
+
+    /// <summary>
+    /// Keeps the title bar's buttons readable when Windows turns dark or light while AndyScape is running. PreferredTheme would
+    /// do that too, but on another thread, and sometimes that ends AndyScape: with every photo, if Windows takes its accent
+    /// color from the background (Windows App SDK 2.7.2).
+    /// </summary>
+    private void ColorButtons(bool isDark)
+    {
+        var ink = isDark ? byte.MaxValue : byte.MinValue;
+        var bar = AppWindow.TitleBar;
+        bar.ButtonForegroundColor = bar.ButtonHoverForegroundColor = bar.ButtonPressedForegroundColor = Color.FromArgb(255, ink, ink, ink);
+
+        // While another window is in front. Only the backgrounds can be see-through.
+        var gray = (byte)(isDark ? 113 : 155);
+        bar.ButtonInactiveForegroundColor = Color.FromArgb(255, gray, gray, gray);
+        bar.ButtonHoverBackgroundColor = Color.FromArgb(15, ink, ink, ink);
+        bar.ButtonPressedBackgroundColor = Color.FromArgb(10, ink, ink, ink);
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
