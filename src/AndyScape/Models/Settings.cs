@@ -8,6 +8,9 @@ public sealed class Settings
     /// <summary>Only dark photos from 7 PM to 7 AM.</summary>
     public bool DarkAtNight { get; set; }
 
+    /// <summary>The same from 7 AM to 7 PM, so with both it's always.</summary>
+    public bool DarkByDay { get; set; }
+
     /// <summary>The categories switched on, the user's own among them.</summary>
     public IReadOnlyList<string> Categories { get; set; } = PhotoCategory.Shipped;
 

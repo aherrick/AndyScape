@@ -102,7 +102,7 @@ public sealed class RotationService : IDisposable
     private bool IsRotating => State.Pause == PauseReason.None;
 
     /// <summary>Only dark photos are wanted right now.</summary>
-    private bool IsNight => Settings.DarkAtNight && _clock.GetLocalNow().Hour is < Morning or >= Evening;
+    private bool WantsDark => _clock.GetLocalNow().Hour is < Morning or >= Evening ? Settings.DarkAtNight : Settings.DarkByDay;
 
     /// <summary>Picks up where the last run left off. A change missed meanwhile happens once, now.</summary>
     public async Task InitializeAsync()
@@ -146,8 +146,8 @@ public sealed class RotationService : IDisposable
                 return false;
             }
 
-            // Someone chose it, so it may stay at night too, however light it is.
-            Follow(ready with { IsForNight = IsNight });
+            // Someone chose it, so it may stay, however light it is.
+            Follow(ready with { IsForNight = WantsDark });
             return true;
         }
         catch (OperationCanceledException)
@@ -189,7 +189,7 @@ public sealed class RotationService : IDisposable
 
     /// <summary>
     /// Keeps what's on the desktop, whoever chose it, for one full interval. The next photo only comes right away if there was
-    /// none yet, or if it's night and ours is too light for that.
+    /// none yet, or if only dark ones are wanted and ours is too light.
     /// </summary>
     public async Task ResumeAsync()
     {
@@ -210,13 +210,11 @@ public sealed class RotationService : IDisposable
         return UpdateAsync(Reschedule);
     }
 
-    /// <summary>
-    /// Only dark photos at night, or any at all times. If it's night and the one showing is too light, the next one comes right
-    /// away.
-    /// </summary>
-    public Task SetDarkAtNightAsync(bool on)
+    /// <summary>When only dark photos come. If that's now and the one showing is too light, the next one comes right away.</summary>
+    public Task SetDarkAsync(bool atNight, bool byDay)
     {
-        Settings.DarkAtNight = on;
+        Settings.DarkAtNight = atNight;
+        Settings.DarkByDay = byDay;
         _store.SaveSettings();
         return Task.Run(async () =>
         {
@@ -330,10 +328,10 @@ public sealed class RotationService : IDisposable
     private IEnumerable<Photo> InUse => State.Upcoming.Prepend(State.Current).OfType<Photo>();
 
     /// <summary>
-    /// There's no photo yet, or the one showing is too light for the night. A background the user chose and kept isn't one of
-    /// ours, so it stays until the next change.
+    /// There's no photo yet, or only dark ones are wanted and the one showing is too light. A background the user chose and kept
+    /// isn't one of ours, so it stays until the next change.
     /// </summary>
-    private bool NeedsChange => IsRotating && (State.Current is not { } photo || (IsNight && !IsDark(photo) && IsShowing));
+    private bool NeedsChange => IsRotating && (State.Current is not { } photo || (WantsDark && !IsDark(photo) && IsShowing));
 
     /// <summary>The current photo is on the desktop, rather than one the user chose and wanted to keep.</summary>
     private bool IsShowing => State.Baseline.Any(p => IsSame(p, State.Current?.FilePath));
@@ -421,7 +419,7 @@ public sealed class RotationService : IDisposable
         _follow = FollowOnLockScreenAsync();
     }
 
-    /// <summary>The first photo comes, or a dark one if it's night by now. Otherwise the ones for later are made ready.</summary>
+    /// <summary>The first photo comes, or a dark one if that's wanted by now. Otherwise the ones for later are made ready.</summary>
     private async Task CatchUpAsync()
     {
         if (NeedsChange)
@@ -475,10 +473,10 @@ public sealed class RotationService : IDisposable
     private static bool IsDark(Photo photo) => photo.IsForNight || Brightness.IsDark(photo.Brightness);
 
     /// <summary>
-    /// Whether a photo may come next, which can have changed since it was picked. Dark ones picked for the night aren't for the
-    /// day.
+    /// Whether a photo may come next, which can have changed since it was picked. Those picked for being dark aren't for when any
+    /// photo will do.
     /// </summary>
-    private bool Suits(Photo photo) => _picker.Suits(photo) && (IsNight ? IsDark(photo) : !photo.IsForNight);
+    private bool Suits(Photo photo) => _picker.Suits(photo) && (WantsDark ? IsDark(photo) : !photo.IsForNight);
 
     /// <summary>Finds a photo that hasn't been shown lately and puts it on disk. Null when none could be had in time.</summary>
     /// <param name="isAwaited">The photo is wanted now, rather than for later.</param>
@@ -519,8 +517,8 @@ public sealed class RotationService : IDisposable
                 return first;
             }
 
-            var isNight = IsNight;
-            return await FindAsync(isNight, isAwaited, any.Token) is { } photo ? photo with { IsForNight = isNight } : null;
+            var wantsDark = WantsDark;
+            return await FindAsync(wantsDark, isAwaited, any.Token) is { } photo ? photo with { IsForNight = wantsDark } : null;
         }
         catch (OperationCanceledException)
         {
@@ -533,22 +531,22 @@ public sealed class RotationService : IDisposable
     }
 
     /// <summary>
-    /// Any photo by day, and a dark one at night. Some mixes have few of those, such as tropical beaches, so after a number of
-    /// tries it's the one that came closest.
+    /// Any photo, or a dark one if only those are wanted. Some mixes have few of them, such as tropical beaches, so after a number
+    /// of tries it's the one that came closest.
     /// </summary>
-    private async Task<Photo?> FindAsync(bool isNight, bool isAwaited, CancellationToken cancellationToken)
+    private async Task<Photo?> FindAsync(bool wantsDark, bool isAwaited, CancellationToken cancellationToken)
     {
         IAsyncEnumerable<Photo> Candidates(IEnumerable<string> unusable) => _picker.CandidatesAsync([.. InUse], unusable, [.. _store.History], isAwaited, cancellationToken);
 
         // Those already known to be too light come last, for when there's nothing else.
-        var candidates = isNight ? Candidates(_cache.UnusableAtNight).Concat(Candidates(_cache.Unusable)).DistinctBy(p => p.Id) : Candidates(_cache.Unusable);
+        var candidates = wantsDark ? Candidates(_cache.UnusableOrLight).Concat(Candidates(_cache.Unusable)).DistinctBy(p => p.Id) : Candidates(_cache.Unusable);
         var failures = 0;
         List<Photo> light = [];
         await foreach (var candidate in candidates)
         {
             // The user's own cost nothing to measure. For others that takes a small download, so only if it matters.
-            var photo = isNight || candidate.IsOwn ? await _cache.MeasureAsync(candidate, cancellationToken) : candidate;
-            if (isNight && photo is not null && !Brightness.IsDark(photo.Brightness))
+            var photo = wantsDark || candidate.IsOwn ? await _cache.MeasureAsync(candidate, cancellationToken) : candidate;
+            if (wantsDark && photo is not null && !Brightness.IsDark(photo.Brightness))
             {
                 light.Add(photo);
                 if (light.Count == Tries)
@@ -803,7 +801,7 @@ public sealed class RotationService : IDisposable
                 next = now + longest;
             }
 
-            if (Settings.DarkAtNight && NextDayOrNight() < next)
+            if (Settings.DarkAtNight != Settings.DarkByDay && NextDayOrNight() < next)
             {
                 // The night gets a dark photo and the day any, even if they change only once a day.
                 next = NextDayOrNight();

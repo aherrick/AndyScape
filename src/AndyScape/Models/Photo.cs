@@ -59,7 +59,7 @@ public sealed record Photo
     /// <summary>From 0 for black to 100 for white. Null until it's been measured.</summary>
     public int? Brightness { get; init; }
 
-    /// <summary>Chosen for being dark. If none was dark enough, this is the one that came closest.</summary>
+    /// <summary>Chosen for being dark, by day too if that's wanted. If none was dark enough, this is the one that came closest.</summary>
     public bool IsForNight { get; init; }
 
     public int Width { get; init; }

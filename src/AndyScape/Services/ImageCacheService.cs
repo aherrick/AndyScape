@@ -32,8 +32,8 @@ public sealed class ImageCacheService
     /// <summary>Photos that don't exist or don't suit a desktop, so there's no point in trying them again.</summary>
     public ICollection<string> Unusable => _unusable.Keys;
 
-    /// <summary>Those, and the ones already known to be too light for the night.</summary>
-    public IEnumerable<string> UnusableAtNight => Unusable.Concat(_brightness.Where(b => !Brightness.IsDark(b.Value)).Select(b => b.Key));
+    /// <summary>Those, and the ones already known not to be dark.</summary>
+    public IEnumerable<string> UnusableOrLight => Unusable.Concat(_brightness.Where(b => !Brightness.IsDark(b.Value)).Select(b => b.Key));
 
     /// <summary>The photo with its brightness. A small copy is enough for that. Null when the photo can't be had.</summary>
     public async Task<Photo?> MeasureAsync(Photo photo, CancellationToken cancellationToken)

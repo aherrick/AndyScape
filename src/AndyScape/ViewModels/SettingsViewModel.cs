@@ -46,11 +46,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     public partial int IntervalIndex { get; set; }
 
-    [ObservableProperty]
-    public partial bool IsDarkAtNight { get; set; }
+    /// <summary>When only dark photos come.</summary>
+    public IReadOnlyList<string> DarkTimes { get; } = ["Never", "At night", "Always"];
 
-    /// <summary>When night is.</summary>
-    public string Night { get; } = $"From {new TimeOnly(RotationService.Evening, 0):t} to {new TimeOnly(RotationService.Morning, 0):t}. By day, any photo.";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DarkDetail))]
+    public partial int DarkIndex { get; set; }
+
+    /// <summary>What that means.</summary>
+    public string DarkDetail => DarkIndex switch
+    {
+        1 => $"From {new TimeOnly(RotationService.Evening, 0):t} to {new TimeOnly(RotationService.Morning, 0):t}",
+        2 => "Day and night",
+        _ => "Any photo can come at any time",
+    };
 
     [ObservableProperty]
     public partial bool UsesLockScreen { get; set; }
@@ -92,11 +101,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    partial void OnIsDarkAtNightChanged(bool value)
+    partial void OnDarkIndexChanged(int value)
     {
-        if (!_isLoading)
+        if (!_isLoading && value >= 0)
         {
-            _ = _rotation.SetDarkAtNightAsync(value);
+            _ = _rotation.SetDarkAsync(atNight: value > 0, byDay: value > 1);
         }
     }
 
@@ -127,7 +136,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void ReadSwitches() => Quietly(() =>
     {
-        IsDarkAtNight = _rotation.Settings.DarkAtNight;
+        DarkIndex = _rotation.Settings.DarkByDay ? 2 : _rotation.Settings.DarkAtNight ? 1 : 0;
         UsesLockScreen = _rotation.UsesLockScreen;
         StartsWithWindows = _startup.IsOn;
     });

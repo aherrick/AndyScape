@@ -312,7 +312,7 @@
                             ColumnSpacing="14">
                             <FontIcon FontSize="16" Glyph="&#xE823;" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Change wallpaper every" />
-                            <ComboBox
+                            <local:DropDown
                                 Grid.Column="2"
                                 MinWidth="143"
                                 VerticalAlignment="Center"
@@ -327,32 +327,27 @@
                             Padding="16,3,15,3"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
-                            ColumnDefinitions="Auto,*,Auto,Auto"
+                            ColumnDefinitions="Auto,*,Auto"
                             ColumnSpacing="14">
                             <FontIcon FontSize="16" Glyph="&#xE708;" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Dark photos at night" />
+                                <TextBlock Text="Only dark photos" />
                                 <TextBlock
                                     AutomationProperties.AccessibilityView="Raw"
                                     FontSize="12"
                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Text="{x:Bind Settings.Night}" />
+                                    Text="{x:Bind Settings.DarkDetail, Mode=OneWay}"
+                                    TextWrapping="Wrap" />
                             </StackPanel>
-                            <TextBlock
+                            <local:DropDown
                                 Grid.Column="2"
+                                MinWidth="143"
                                 VerticalAlignment="Center"
-                                AutomationProperties.AccessibilityView="Raw"
+                                AutomationProperties.HelpText="{x:Bind Settings.DarkDetail, Mode=OneWay}"
+                                AutomationProperties.Name="Only dark photos"
                                 FontSize="13"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                Text="{x:Bind vm:SettingsViewModel.OnOrOff(Settings.IsDarkAtNight), Mode=OneWay}" />
-                            <ToggleSwitch
-                                Grid.Column="3"
-                                MinWidth="0"
-                                AutomationProperties.HelpText="{x:Bind Settings.Night}"
-                                AutomationProperties.Name="Dark photos at night"
-                                IsOn="{x:Bind Settings.IsDarkAtNight, Mode=TwoWay}"
-                                OffContent=""
-                                OnContent="" />
+                                ItemsSource="{x:Bind Settings.DarkTimes}"
+                                SelectedIndex="{x:Bind Settings.DarkIndex, Mode=TwoWay}" />
                         </Grid>
 
                         <Grid

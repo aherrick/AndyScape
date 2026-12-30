@@ -10,7 +10,7 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 
 1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Everything is in it, so there's no .NET to install first. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
 2. AndyScape starts right away: the first photo goes on your desktop and lock screen, and a new one follows every 30 minutes. It also starts with Windows from then on. If you don't want that, or your lock screen to change, switch it off in the window.
-3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily. If you like, switch on **Dark photos at night**.
+3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily. If bright photos bother you, set **Only dark photos** to **At night** or **Always**.
 
 Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Photo sources**, **Photo history**, **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**, and says which version you have. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
 
@@ -51,7 +51,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 - AndyScape goes easy on the sites it uses: on its own, it fetches a source's list of photos only when it's that source's turn, and once a day at most. Before its first turn, a source says **Not needed yet**.
 - Missed a good one? **History**, beside **Pause**, has the last 100 photos that were on your desktop. **Set as wallpaper** brings one back, until the next change.
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
-- **Dark photos at night** is off at first, so any photo can come at any time. Switched on, only dark ones come from 7 PM to 7 AM, and any by day, with a new photo at both times. AndyScape goes by how bright a photo is, mostly from a small preview. Where few are dark, such as tropical beaches, it takes the darkest it finds.
+- **Only dark photos** is set to **Never** at first, so any photo can come at any time. With **At night**, only dark ones come from 7 PM to 7 AM, and any by day, with a new photo at both times. **Always** is for a PC that should stay dark by day too, such as one on a TV. AndyScape goes by how bright a photo is, mostly from a small preview, and not by Windows' own dark mode. Where few are dark, such as tropical beaches, it takes the darkest it finds.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
 - Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**.

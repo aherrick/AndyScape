@@ -9,7 +9,7 @@ using static AndyScape.Models.PhotoCategory;
 
 namespace AndyScape.Tests;
 
-/// <summary>Dark photos at night.</summary>
+/// <summary>Only dark photos, at night or always.</summary>
 public class NightTests
 {
     private const int IsDark = 20, IsLight = 60;
@@ -49,7 +49,7 @@ public class NightTests
         await app.PassAsync(TimeSpan.FromMinutes(10));
         foreach (var isOn in new[] { true, false, true })
         {
-            await app.Rotation.SetDarkAtNightAsync(isOn);
+            await app.Rotation.SetDarkAsync(atNight: isOn, byDay: false);
             await app.Rotation.Filling;
             Assert.Equal((2, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
             Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
@@ -60,9 +60,47 @@ public class NightTests
     }
 
     [Fact]
-    public async Task AtNight_ALightPhotoBroughtBack_StaysUntilTheNextChange()
+    public async Task Always_ByDayTheyAreDarkToo_AndSevenIsATimeLikeAnyOther()
     {
-        await using var app = CreateApp();
+        await using var app = CreateApp(15);
+        app.Settings.DarkByDay = true;
+        await app.LaunchAsync();
+        await app.Rotation.SetIntervalAsync(6 * 60);
+        for (var changes = 1; changes <= 8; changes++)
+        {
+            Assert.Equal((changes, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
+            Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(6), app.Rotation.NextChange);
+            await app.PassAsync(TimeSpan.FromHours(6));
+        }
+    }
+
+    [Fact]
+    public async Task ByDay_OnlyAlwaysReplacesAPhotoThatIsTooLight_AndIsKept()
+    {
+        await using var app = await CreateWithLightPhotoAsync(15);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+        await app.Rotation.Filling;
+        Assert.Equal((1, IsLight), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
+
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: true);
+        await app.Rotation.Filling;
+        await app.LaunchAsync();
+        Assert.Equal((true, 2, IsDark), (app.Settings.DarkByDay, app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
+
+        // With only the night dark again, it stays for its time. After that, any photo will do.
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+        await app.Rotation.Filling;
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        await app.PassAsync(HalfHour);
+        Assert.Equal((3, false), (app.Desktop.Applied.Count, app.Rotation.Current!.IsForNight));
+    }
+
+    [Theory]
+    [InlineData(21, false)]
+    [InlineData(15, true)]
+    public async Task ALightPhotoBroughtBack_StaysUntilTheNextChange(int hour, bool isAlways)
+    {
+        await using var app = CreateApp(hour);
         app.Settings.DarkAtNight = false;
         await app.LaunchAsync();
         while (app.Rotation.Current!.Brightness != IsLight)
@@ -72,7 +110,7 @@ public class NightTests
         }
 
         var light = app.Rotation.Current!;
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: isAlways);
         await app.Rotation.Filling;
         Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
 
@@ -91,7 +129,7 @@ public class NightTests
     public async Task TheSwitch_PressedManyTimesAtOnce_EndsWithADarkPhoto(bool alwaysOn)
     {
         await using var app = await CreateWithLightPhotoAsync();
-        await Task.WhenAll(Enumerable.Range(0, 7).Select(i => app.Rotation.SetDarkAtNightAsync(alwaysOn || i % 2 == 0)));
+        await Task.WhenAll(Enumerable.Range(0, 7).Select(i => app.Rotation.SetDarkAsync(atNight: alwaysOn || i % 2 == 0, byDay: false)));
         await app.Rotation.Filling;
         Assert.Equal((IsDark, null), (app.Rotation.Current!.Brightness, app.Rotation.Problem));
         Assert.InRange(app.Store.State.Upcoming.Count(p => p.Brightness == IsDark), 2, 4);
@@ -115,7 +153,7 @@ public class NightTests
         // Only one that's too light makes way for it.
         app.Store.State.Current = app.Rotation.Current! with { Brightness = IsLight };
         var dark = app.Store.State.Upcoming[1].Id;
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         Assert.Equal(dark, app.CurrentId);
     }
 
@@ -123,7 +161,7 @@ public class NightTests
     public async Task SwitchedOn_TheNextTwoAreDarkToo()
     {
         await using var app = await CreateWithLightPhotoAsync();
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         await app.Rotation.Filling;
         app.Internet.IsDown = true;
         for (var count = 2; count <= 4; count++)
@@ -145,7 +183,7 @@ public class NightTests
         Task? choice = null;
         app.Internet.Answer = _ =>
         {
-            choice ??= app.Rotation.SetDarkAtNightAsync(true);
+            choice ??= app.Rotation.SetDarkAsync(atNight: true, byDay: false);
             return null;
         };
         await app.Rotation.NextAsync();
@@ -164,7 +202,7 @@ public class NightTests
         app.Internet.Hold = answer.Task;
         var launch = app.LaunchAsync();
         await TestApp.Until(() => app.Internet.Held == 1);
-        var choice = app.Rotation.SetDarkAtNightAsync(true);
+        var choice = app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         app.Internet.Hold = Task.CompletedTask;
         answer.SetResult();
         await Task.WhenAll(launch, choice).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
@@ -186,7 +224,7 @@ public class NightTests
         // Switched on, the next change doesn't wait until tomorrow.
         foreach (var (isOn, hours) in new[] { (true, 9), (false, 24), (true, 9) })
         {
-            await app.Rotation.SetDarkAtNightAsync(isOn);
+            await app.Rotation.SetDarkAsync(atNight: isOn, byDay: false);
             Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(hours), app.Rotation.NextChange);
         }
 
@@ -487,7 +525,7 @@ public class NightTests
     {
         await using var app = await CreateWithLightPhotoAsync();
         await app.Rotation.PauseAsync();
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         await app.PassAsync(TimeSpan.FromHours(5));
         Assert.Equal((1, null), (app.Desktop.Applied.Count, app.Rotation.NextChange));
 
@@ -502,7 +540,7 @@ public class NightTests
         await using var app = await CreateWithLightPhotoAsync();
         const string theirs = @"C:\Users\me\Pictures\beach.jpg";
         app.Desktop.Path = theirs;
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
 
         // They keep it for one more interval.
@@ -519,7 +557,7 @@ public class NightTests
         await using var app = await CreateWithLightPhotoAsync();
         app.DropReadyPhotos();
         app.Internet.IsDown = true;
-        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
         Assert.Equal((1, Trouble.NoPhoto), (app.Desktop.Applied.Count, app.Rotation.Problem));
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), app.Rotation.NextChange);
 
@@ -560,10 +598,10 @@ public class NightTests
         return bytes;
     }
 
-    /// <summary>It's 9 PM, and a photo that's too light for the night is showing, since any will do so far.</summary>
-    private static async Task<TestApp> CreateWithLightPhotoAsync()
+    /// <summary>A photo that isn't dark is showing, since any will do so far.</summary>
+    private static async Task<TestApp> CreateWithLightPhotoAsync(int hour = 21)
     {
-        var app = CreateApp();
+        var app = CreateApp(hour);
         app.Settings.DarkAtNight = false;
         await app.LaunchAsync();
         app.Store.State.Current = app.Rotation.Current! with { Brightness = IsLight };
