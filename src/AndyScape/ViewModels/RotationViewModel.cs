@@ -86,7 +86,7 @@ public sealed partial class RotationViewModel : ObservableObject
     public bool HasSource => !IsTheirs && (_photo?.IsOwn == true || SourcePage is not null);
 
     /// <summary>For menus and the small button, where the source goes without saying.</summary>
-    public string SourceName => _photo?.IsOwn == true ? "Show in File Explorer" : "View photo source";
+    public string SourceName => _photo?.IsOwn == true ? "Show in File Explorer" : "View this photo on the web";
 
     public string SourceLink => _photo?.IsOwn == true ? SourceName : $"Read more on {_photo?.Source}";
 

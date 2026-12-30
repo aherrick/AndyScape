@@ -12,7 +12,11 @@
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="Left" Invoked="OnBackKey" Modifiers="Menu" />
         </Grid.KeyboardAccelerators>
-        <TitleBar x:Name="AppTitleBar" Title="AndyScape" BackRequested="OnBack">
+        <TitleBar
+            x:Name="AppTitleBar"
+            Title="AndyScape"
+            BackRequested="OnBack"
+            Subtitle="{x:Bind Updates.Version}">
             <TitleBar.IconSource>
                 <ImageIconSource ImageSource="ms-appx:///Assets/andyscape-256.png" />
             </TitleBar.IconSource>

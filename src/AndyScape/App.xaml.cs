@@ -59,7 +59,7 @@ public partial class App : Application
         _rotation = new RotationService(store, picker, cache, _own, _wallpaper, TimeProvider.System);
 
         _updates = new Updates(store, (title, text) => _trayIcon!.Notify(title, text), Quit);
-        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, _updates, ToggleFlyout, ShowWindow, Quit);
+        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, _updates, ToggleFlyout, ShowWindow, ShowSources, Quit);
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _dispatcher.TryEnqueue(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
         _wallpaper.Changed += OnDesktopChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -79,7 +79,11 @@ public partial class App : Application
         }
     }
 
-    private void ShowWindow()
+    private void ShowWindow() => OpenWindow(atSources: false);
+
+    private void ShowSources() => OpenWindow(atSources: true);
+
+    private void OpenWindow(bool atSources)
     {
         // The window wouldn't close while there's a menu.
         _trayIcon!.CloseMenu();
@@ -89,7 +93,7 @@ public partial class App : Application
             new SettingsViewModel(_rotation!, _sources!, _own!, _startup!),
             _updates!,
             () => new SourcesViewModel(_rotation!, _sources!, _checker!));
-        _window.Open();
+        _window.Open(atSources);
     }
 
     private void ToggleFlyout(Point icon)

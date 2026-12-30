@@ -41,8 +41,14 @@ public sealed partial class MainWindow : Window
 
     public Updates Updates { get; }
 
-    public void Open()
+    /// <summary>Brings the window to the front, at the photo sources if that's what was asked for.</summary>
+    public void Open(bool atSources)
     {
+        if (atSources)
+        {
+            ShowSources();
+        }
+
         Rotation.Show();
         Settings.Refresh();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
@@ -63,8 +69,16 @@ public sealed partial class MainWindow : Window
         CloseSources();
     }
 
-    private void OnPhotoSources(object sender, RoutedEventArgs e)
+    private void OnPhotoSources(object sender, RoutedEventArgs e) => ShowSources();
+
+    private void ShowSources()
     {
+        if (Page.Content is not null)
+        {
+            // They're there already, perhaps with one being added.
+            return;
+        }
+
         var view = new SourcesView(_openSources());
         view.Loaded += (_, _) => view.Focus(FocusState.Programmatic);
         Page.Content = view;

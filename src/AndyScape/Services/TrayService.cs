@@ -24,6 +24,7 @@ public sealed partial class TrayService : IDisposable
     private readonly StartupService _startup;
     private readonly Updates _updates;
     private readonly RelayCommand _open;
+    private readonly RelayCommand _openSources;
     private readonly RelayCommand _toggleStartup;
     private readonly RelayCommand _exit;
     private readonly TaskbarIcon _icon;
@@ -34,12 +35,13 @@ public sealed partial class TrayService : IDisposable
     private Point? _menuAt;
     private bool _isMenuOpen;
 
-    public TrayService(RotationViewModel rotation, StartupService startup, Updates updates, Action<Point> toggleFlyout, Action showWindow, Action quit)
+    public TrayService(RotationViewModel rotation, StartupService startup, Updates updates, Action<Point> toggleFlyout, Action showWindow, Action showSources, Action quit)
     {
         _rotation = rotation;
         _startup = startup;
         _updates = updates;
         _open = new RelayCommand(showWindow);
+        _openSources = new RelayCommand(showSources);
         _toggleStartup = new RelayCommand(ToggleStartup);
         _exit = new RelayCommand(quit);
         _icon = new TaskbarIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"), SmallIconSize()) };
@@ -151,6 +153,7 @@ public sealed partial class TrayService : IDisposable
     private IEnumerable<PopupItem> MenuItems()
     {
         yield return Item("Open AndyScape", _open);
+        yield return Item("Photo sources", _openSources);
         yield return new PopupMenuSeparator();
         yield return Item(_rotation.Main.Name, _rotation.Main.Command);
         if (_rotation.Other is { } other)
@@ -162,6 +165,7 @@ public sealed partial class TrayService : IDisposable
         yield return Item("Don’t show this photo again", _rotation.HideCommand, _rotation.Photo);
         yield return new PopupMenuSeparator();
         yield return Item("Start with Windows", _toggleStartup, isChecked: _startup.IsOn);
+        yield return new PopupMenuItem { Text = $"Version {_updates.Version}", Enabled = false };
         yield return Item(_updates.Name, _updates.InstallCommand);
         yield return new PopupMenuSeparator();
         yield return Item("Exit AndyScape", _exit);

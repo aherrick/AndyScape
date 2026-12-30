@@ -26,6 +26,9 @@ public sealed partial class Updates(SettingsService store, Action<string, string
     // Reads only the newest release, through GitHub's link to it. Velopack's own GitHub source reads the 10 newest.
     private readonly UpdateManager? _manager = VelopackLocator.IsCurrentSet ? new(new SimpleWebSource($"{Repository}/releases/latest/download/")) : null;
 
+    /// <summary>The version that's running, such as 1.0.7.</summary>
+    public string Version { get; } = typeof(Updates).Assembly.GetName().Version!.ToString(3);
+
     /// <summary>The newest version, once it's known that this copy is older.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNew), nameof(Name))]

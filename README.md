@@ -12,13 +12,13 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 2. AndyScape opens with a photo to look at. Your desktop and lock screen stay as they are until you choose **Start rotation**.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily. If you like, switch on **Dark photos at night**.
 
-Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
+Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Photo sources**, **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**, and says which version you have. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
 
 When there's a new version, AndyScape tells you once a day until you say yes or no. It's only installed if you click that notification, or choose **Update** in the menu or at the top of the window, and say yes.
 
 ## Photo sources
 
-**Photo sources** in the window shows where the photos in each category come from: how every source is set up, how many photos it has and when it was last asked. Switch off what you don't like, or choose **Check now** to try them all.
+**Photo sources**, in the window and in the tray menu, shows where the photos in each category come from: how every source is set up, how many photos it has and when it was last asked. Switch off what you don't like, or choose **Check now** to try them all.
 
 ![The sources of the Space category, each with its number of photos and the time it was last asked](assets/sources.png)
 
