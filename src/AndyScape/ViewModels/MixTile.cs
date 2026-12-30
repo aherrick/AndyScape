@@ -12,7 +12,7 @@ public sealed partial class MixTile : ObservableObject
     public MixTile(string category, bool isOn, Action<MixTile> changed)
     {
         Category = category;
-        (Name, Icon) = CategoryLook.For(category);
+        Name = CategoryLook.For(category).Name;
         IsOn = isOn;
         _changed = changed;
     }
@@ -21,7 +21,8 @@ public sealed partial class MixTile : ObservableObject
 
     public string Name { get; }
 
-    public Geometry Icon { get; }
+    /// <summary>A new one every time: tiles can't share it, and one that's out of sight still has its own.</summary>
+    public Geometry Icon => CategoryLook.For(Category).Icon;
 
     [ObservableProperty]
     public partial bool IsOn { get; set; }
