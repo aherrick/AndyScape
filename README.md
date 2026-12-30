@@ -24,11 +24,11 @@ When there's a new version, AndyScape tells you once a day until you say yes or 
 
 | Built in | What it's used for |
 | --- | --- |
-| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Featured_pictures) | Its featured pictures, in every category but Space |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Commons:Featured_pictures) | Its featured pictures, in every category but Space, and its [quality images](https://commons.wikimedia.org/wiki/Commons:Quality_images) of islands, tropical beaches and auroras |
 | [NASA](https://images.nasa.gov) | Space, and Earth from above |
-| [ESA/Hubble](https://esahubble.org/images/), [ESA/Webb](https://esawebb.org/images/), [ESO](https://www.eso.org/public/images/) and [NOIRLab](https://noirlab.edu/public/images/) | Each observatory's Top 100, for Space and Night sky |
+| [ESA/Hubble](https://esahubble.org/images/), [ESA/Webb](https://esawebb.org/images/), [ESO](https://www.eso.org/public/images/) and [NOIRLab](https://noirlab.edu/public/images/) | Each observatory's Top 100, for Space and Night sky. For Night sky, there are also ESO's photos of Chile and of its survey telescopes, and NOIRLab's Image of the Week |
 | [Library of Congress](https://www.loc.gov/collections/carol-m-highsmith/) | Carol M. Highsmith's photographs of America: mountains, water, cities, nature and Hawaii |
-| [WordPress Photo Directory](https://wordpress.org/photos/) | Mountains, water and tropical beaches, shared by volunteers |
+| [WordPress Photo Directory](https://wordpress.org/photos/) | Mountains, water, and tropical beaches and islands, shared by volunteers |
 
 Built-in sources skip pictures of people, diagrams and signs as well as their descriptions allow. Only landscape photos of at least 1920 × 1080 are used, and the sharpest copy up to 3840 pixels wide.
 

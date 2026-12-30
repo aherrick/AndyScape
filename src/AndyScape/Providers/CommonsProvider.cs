@@ -5,7 +5,8 @@ using AndyScape.Models;
 namespace AndyScape.Providers;
 
 /// <summary>
-/// A category on Wikimedia Commons. The ones that ship hold only featured pictures, which its community voted the best.
+/// A category on Wikimedia Commons. The ones that ship hold only featured pictures, which its community voted the best, and
+/// quality images, which passed its review.
 /// https://commons.wikimedia.org
 /// </summary>
 public sealed partial class CommonsProvider(HttpClient http) : IPhotoProvider

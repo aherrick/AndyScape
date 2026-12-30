@@ -49,8 +49,13 @@ public static class ShippedSources
         new(Nature, LibraryOfCongress, "forest"),
 
         new(Tropical, Commons, "Featured pictures of beaches"),
+        new(Tropical, Commons, "Quality images of beaches in Thailand"),
+        new(Tropical, Commons, "Quality images of islands"),
+        new(Tropical, Commons, "Quality images of the Maldives"),
         new(Tropical, LibraryOfCongress, "Hawaii"),
         new(Tropical, WordPress, "tropical beach"),
+        new(Tropical, WordPress, "tropical island"),
+        new(Tropical, WordPress, "island turquoise"),
         new(Tropical, WordPress, "palm trees beach"),
         new(Tropical, WordPress, "aerial view beach"),
 
@@ -66,7 +71,12 @@ public static class ShippedSources
 
         new(NightSky, Commons, "Featured pictures of the Milky Way"),
         new(NightSky, Commons, "Featured pictures of aurora borealis"),
+        new(NightSky, Commons, "Featured pictures of solar eclipses"),
+        new(NightSky, Commons, "Quality images of aurora"),
         new(NightSky, Feed, "https://www.eso.org/public/images/feed/top100/", "ESO"),
+        new(NightSky, Feed, "https://www.eso.org/public/images/feed/category/chile/", "ESO"),
+        new(NightSky, Feed, "https://www.eso.org/public/images/feed/category/surveytelescopes/", "ESO"),
         new(NightSky, Feed, "https://noirlab.edu/public/images/feed/top100/", "NOIRLab"),
+        new(NightSky, Feed, "https://noirlab.edu/public/images/iotw/feed/", "NOIRLab"),
     };
 }

@@ -6,7 +6,7 @@ using AndyScape.Models;
 namespace AndyScape.Providers;
 
 /// <summary>
-/// Any RSS or Atom feed with photos in it. ESA/Hubble, ESA/Webb, ESO and NOIRLab publish their Top 100 images this way.
+/// Any RSS or Atom feed with photos in it. ESA/Hubble, ESA/Webb, ESO and NOIRLab publish their images this way.
 /// Feeds rarely say how large a photo is or whom to credit, so that comes from the photo's file.
 /// </summary>
 public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
@@ -19,8 +19,9 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
             ? address.AbsoluteUri
             : throw new SourceException("That isn’t a web address that starts with https://");
 
-    public string PageFor(PhotoSource source) => source.IsOwn
-        ? new Uri(source.Query).GetLeftPart(UriPartial.Authority)
+    /// <summary>A user's feed leads to its site. The observatories have a page with the same photos.</summary>
+    public string PageFor(PhotoSource source) => source.IsOwn ? new Uri(source.Query).GetLeftPart(UriPartial.Authority)
+        : source.Query.EndsWith("/feed/") ? source.Query[..^"feed/".Length]
         : source.Query.Replace("/feed/", "/archive/");
 
     public async Task<IReadOnlyList<Photo>> GetPhotosAsync(PhotoSource source, CancellationToken cancellationToken)
@@ -102,9 +103,10 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
         return original == image ? photo : photo with { ImageUrl = original, OtherImageUrl = image, SmallImageUrl = photo.SmallImageUrl ?? image };
     }
 
-    // ESO and NOIRLab mix space with photos of their telescopes at night, so each of those goes where it belongs.
+    // Hubble and Webb only show space. ESO and NOIRLab also show their telescopes at night, and people and animals there, so each
+    // photo goes where it belongs, if anywhere.
     private static bool Suits(PhotoSource source, string title, string description) =>
-        PhotoRules.LooksLikePhoto(title) && !SeveralInOne().IsMatch(description) && (ShippedSources.All.Count(s => s.Query == source.Query) == 1 || Sort(title, description) == source.Category);
+        PhotoRules.LooksLikePhoto(title) && !SeveralInOne().IsMatch(description) && (source.Name is "ESA/Hubble" or "ESA/Webb" || Sort(title, description) == source.Category);
 
     /// <summary>The photo the feed attaches, the largest if there are several, or else the first one in its text.</summary>
     private static string? PhotoIn(XElement item, string html, PhotoSource source)
@@ -147,7 +149,7 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
     [GeneratedRegex(@"\.jpe?g$", RegexOptions.IgnoreCase)]
     private static partial Regex FileName();
 
-    [GeneratedRegex(@"\b(graphic|panels?|label+ed|circled)\b", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\b(graphic|panels?|label+ed|circled|compares)\b", RegexOptions.IgnoreCase)]
     private static partial Regex SeveralInOne();
 
     // "(NIRCam and MIRI image)" and the like, which end many of Webb's titles.

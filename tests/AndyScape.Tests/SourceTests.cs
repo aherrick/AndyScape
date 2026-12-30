@@ -352,6 +352,34 @@ public class SourceTests
         Assert.Equal(2, (await ReadAsync(feed, source with { IsOwn = true })).Count);
     }
 
+    [Fact]
+    public async Task AnObservatorysNightSky_ComesWithoutItsVisitorsFoxesAndCollages()
+    {
+        const string feed = """
+            <rss><channel><title>Chile</title>
+              <item><title>A magical night in the desert</title><description>Thousands of stars above strange rocks.</description><enclosure url="https://cdn.eso.org/images/screen/one.jpg" type="image/jpeg"/></item>
+              <item><title>Two-wheeled guests</title><description>They came on motorcycles.</description><enclosure url="https://cdn.eso.org/images/screen/two.jpg" type="image/jpeg"/></item>
+              <item><title>Culpeos in the Atacama</title><description>The desert is home to foxes, too.</description><enclosure url="https://cdn.eso.org/images/screen/three.jpg" type="image/jpeg"/></item>
+              <item><title>Three Faces of the Moon</title><description>This image compares the full Moon with one at sunset.</description><enclosure url="https://cdn.eso.org/images/screen/four.jpg" type="image/jpeg"/></item>
+              <item><title>The Carina Nebula</title><description>Seen from the desert at night.</description><enclosure url="https://cdn.eso.org/images/screen/five.jpg" type="image/jpeg"/></item>
+            </channel></rss>
+            """;
+        foreach (var source in ShippedSources.All.Where(s => s.Kind == Feed && s.Category == NightSky))
+        {
+            Assert.Equal("A magical night in the desert", Assert.Single(await ReadAsync(feed, source)).Title);
+        }
+    }
+
+    [Theory]
+    [InlineData("https://esahubble.org/images/feed/top100/", "https://esahubble.org/images/archive/top100/")]
+    [InlineData("https://www.eso.org/public/images/feed/category/chile/", "https://www.eso.org/public/images/archive/category/chile/")]
+    [InlineData("https://noirlab.edu/public/images/iotw/feed/", "https://noirlab.edu/public/images/iotw/")]
+    public void AnObservatorysFeed_LeadsToThePageWithTheSamePhotos(string feed, string page)
+    {
+        var source = ShippedSources.All.First(s => s.Query == feed);
+        Assert.Equal(page, new FeedProvider(new HttpClient()).PageFor(source));
+    }
+
     [Theory]
     [InlineData("Juno Captures Jupiter", "Clouds swirl in the north.", true)]
     [InlineData("Juno Captures Jupiter", "This artist's concept shows the spacecraft.", false)]
