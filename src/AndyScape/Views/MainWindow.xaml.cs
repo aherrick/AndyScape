@@ -16,7 +16,7 @@ namespace AndyScape.Views;
 /// <summary>The one window: the photo, the mix and the settings. Closing it hides it, and AndyScape goes on in the tray.</summary>
 public sealed partial class MainWindow : Window
 {
-    private const int StartWidth = 700;
+    private const int WindowWidth = 700;
 
     // The title bar, the line that Windows draws above it, and room for what gets rounded.
     private const int BarHeight = 32 + 1 + Rounding;
@@ -26,9 +26,7 @@ public sealed partial class MainWindow : Window
     private readonly Func<HistoryViewModel> _openHistory;
     private Action? _closePage;
 
-    // What the window got from here, in pixels, and the scale of the display at that time.
-    private SizeInt32 _ownSize;
-    private double _ownScale;
+    private bool _isPlaced;
 
     public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Updates updates, Func<SourcesViewModel> openSources, Func<HistoryViewModel> openHistory)
     {
@@ -46,6 +44,20 @@ public sealed partial class MainWindow : Window
         page.ActualThemeChanged += (_, _) => ColorButtons(page.ActualTheme == ElementTheme.Dark);
         ColorButtons(page.ActualTheme == ElementTheme.Dark);
         AppWindow.Closing += OnClosing;
+
+        // Its size is up to Fit, so there's nothing to drag and nothing to maximize.
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        presenter.IsResizable = false;
+        presenter.IsMaximizable = false;
+
+        // Windows still changes it, as on the way to a display with another scale, and nobody could change it back.
+        AppWindow.Changed += (_, args) =>
+        {
+            if (args.DidSizeChange)
+            {
+                DispatcherQueue.TryEnqueue(Fit);
+            }
+        };
 
         // Without its content, there's nothing to measure yet.
         Bindings.Update();
@@ -209,56 +221,31 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Keeps the window as tall as the main page, which grows with every folder and with more categories. At first it's in the
-    /// middle of the display. Once the user has given it another size, that one stays.
+    /// Keeps the window as tall as the main page, which grows with every folder and with more categories, as far as the display
+    /// has room. At first it's in the middle of the display.
     /// </summary>
     private void FitWindow()
     {
         // There's no window anymore once the app is exiting.
-        if (AppWindow is not { Presenter: OverlappedPresenter { State: OverlappedPresenterState.Restored } presenter, ClientSize: var size })
+        if (AppWindow is not { Presenter: OverlappedPresenter { State: OverlappedPresenterState.Restored }, ClientSize: var size })
         {
             return;
         }
 
         var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        var isNew = _ownScale == 0;
-        var isOwn = isNew || HasOwnSize(size, presenter, area);
-        presenter.PreferredMinimumWidth = Math.Min((int)(480 * Scale), area.Width);
-        presenter.PreferredMinimumHeight = Math.Min((int)(400 * Scale), area.Height);
-        if (!isOwn)
-        {
-            return;
-        }
-
-        var width = Math.Min((int)(StartWidth * Scale), area.Width);
+        var width = Math.Min((int)(WindowWidth * Scale), area.Width);
         HomePanel.Measure(new(width / Scale, double.PositiveInfinity));
         var height = Math.Min((int)Math.Ceiling((BarHeight + HeightWithoutPhoto + Photo.MaxHeight) * Scale), area.Height);
-        if (Scale == _ownScale && width == _ownSize.Width && Math.Abs(height - _ownSize.Height) <= Rounding * Scale)
+        var few = Rounding * Scale;
+        if (_isPlaced && Math.Abs(size.Width - width) <= few && Math.Abs(size.Height - height) <= few)
         {
             return;
         }
 
-        _ownSize = new(width, height);
-        _ownScale = Scale;
-        var x = isNew ? area.X + ((area.Width - width - Border.Width) / 2) : AppWindow.Position.X;
-        var y = isNew ? area.Y + ((area.Height - height) / 2) : Math.Min(AppWindow.Position.Y, area.Y + area.Height - height);
+        var x = _isPlaced ? AppWindow.Position.X : area.X + ((area.Width - width - Border.Width) / 2);
+        var y = _isPlaced ? Math.Min(AppWindow.Position.Y, area.Y + area.Height - height) : area.Y + ((area.Height - height) / 2);
+        _isPlaced = true;
         AppWindow.MoveAndResize(new RectInt32(x, y, width + Border.Width, height + Border.Height));
-    }
-
-    /// <summary>Whether it's still the size the window got from here, or what Windows made of that for another display.</summary>
-    private bool HasOwnSize(SizeInt32 size, OverlappedPresenter presenter, RectInt32 area)
-    {
-        return IsOwn(size.Width, _ownSize.Width, (presenter.PreferredMinimumWidth ?? 0) - Border.Width, area.Width)
-            && IsOwn(size.Height, _ownSize.Height, (presenter.PreferredMinimumHeight ?? 0) - Border.Height, area.Height);
-
-        // Windows keeps to the scale and to the minimum the window had, and it may keep to the room there is. None of that to the pixel.
-        bool IsOwn(int now, int own, int minimum, int room)
-        {
-            var change = Scale / _ownScale;
-            var expected = Math.Max(own * change, minimum);
-            var few = change == 1 && expected <= room ? 1 : 6 * Scale;
-            return now <= expected + few && now >= Math.Min(expected, room) - few;
-        }
     }
 
     /// <summary>In a window that's too low for everything, the photo makes room before the page has to scroll.</summary>
