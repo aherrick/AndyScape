@@ -34,7 +34,7 @@
 
             <!-- A check box drawn as a tile: the picture (its Tag) and name on the left, the box on the right, all of it clickable. -->
             <Style x:Key="TileStyle" TargetType="CheckBox">
-                <Setter Property="Height" Value="42" />
+                <Setter Property="Height" Value="40" />
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="UseSystemFocusVisuals" Value="True" />
