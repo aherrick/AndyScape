@@ -72,3 +72,6 @@ public sealed record Photo
     [JsonIgnore]
     public bool IsOwn => Category is null;
 }
+
+/// <summary>A photo that was on the desktop, and when it came there.</summary>
+public sealed record ShownPhoto(Photo Photo, DateTimeOffset ShownUtc);

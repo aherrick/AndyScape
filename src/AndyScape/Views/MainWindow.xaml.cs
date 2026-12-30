@@ -5,8 +5,10 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
 using Windows.Graphics;
+using Windows.System;
 using Windows.UI;
 
 namespace AndyScape.Views;
@@ -21,17 +23,20 @@ public sealed partial class MainWindow : Window
     private const int Rounding = 2;
 
     private readonly Func<SourcesViewModel> _openSources;
+    private readonly Func<HistoryViewModel> _openHistory;
+    private Action? _closePage;
 
     // What the window got from here, in pixels, and the scale of the display at that time.
     private SizeInt32 _ownSize;
     private double _ownScale;
 
-    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Updates updates, Func<SourcesViewModel> openSources)
+    public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Updates updates, Func<SourcesViewModel> openSources, Func<HistoryViewModel> openHistory)
     {
         Rotation = rotation;
         Settings = settings;
         Updates = updates;
         _openSources = openSources;
+        _openHistory = openHistory;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -62,14 +67,9 @@ public sealed partial class MainWindow : Window
 
     private double HeightWithoutPhoto => HomePanel.DesiredSize.Height - Photo.DesiredSize.Height;
 
-    /// <summary>Brings the window to the front, at the photo sources if that's what was asked for.</summary>
-    public void Open(bool atSources)
+    /// <summary>Brings the window to the front.</summary>
+    public void Open()
     {
-        if (atSources)
-        {
-            ShowSources();
-        }
-
         Rotation.Show();
         Settings.Refresh();
         if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized } presenter)
@@ -83,6 +83,25 @@ public sealed partial class MainWindow : Window
         Fit();
         Activate();
         SetForegroundWindow(Handle);
+    }
+
+    public void ShowSources()
+    {
+        // If they're there already, someone may be adding one.
+        if (Page.Content is not SourcesView)
+        {
+            var view = new SourcesView(_openSources());
+            ShowPage(view, SourcesLink, view.Close);
+        }
+    }
+
+    public void ShowHistory()
+    {
+        if (Page.Content is not HistoryView)
+        {
+            var history = _openHistory();
+            ShowPage(new HistoryView(history), HistoryButton, history.Close);
+        }
     }
 
     /// <summary>
@@ -108,44 +127,54 @@ public sealed partial class MainWindow : Window
         args.Cancel = true;
         AppWindow.Hide();
         Rotation.Hide();
-        CloseSources();
+        ClosePage();
     }
 
     private void OnPhotoSources(object sender, RoutedEventArgs e) => ShowSources();
 
-    private void ShowSources()
-    {
-        if (Page.Content is not null)
-        {
-            // They're there already, perhaps with one being added.
-            return;
-        }
+    private void OnHistory(object sender, RoutedEventArgs e) => ShowHistory();
 
-        var view = new SourcesView(_openSources());
+    /// <summary>Puts another page in place of the main one, until the user goes back.</summary>
+    /// <param name="view">The page.</param>
+    /// <param name="from">What leads to it. It gets the focus again.</param>
+    /// <param name="close">What the page needs to do when it goes away.</param>
+    private void ShowPage(UserControl view, Control from, Action close)
+    {
+        ClosePage();
         view.Loaded += (_, _) => view.Focus(FocusState.Programmatic);
         Page.Content = view;
         Home.Visibility = Visibility.Collapsed;
         AppTitleBar.IsBackButtonVisible = true;
-    }
-
-    private void OnBack(TitleBar sender, object args) => CloseSources();
-
-    private void OnBackKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
-    {
-        args.Handled = true;
-        CloseSources();
-    }
-
-    private void CloseSources()
-    {
-        if (Page.Content is SourcesView view)
+        _closePage = () =>
         {
-            view.Close();
+            close();
             Settings.Refresh();
             Page.Content = null;
             Home.Visibility = Visibility.Visible;
             AppTitleBar.IsBackButtonVisible = false;
-            SourcesLink.Focus(FocusState.Programmatic);
+            from.Focus(FocusState.Programmatic);
+        };
+    }
+
+    private void ClosePage()
+    {
+        _closePage?.Invoke();
+        _closePage = null;
+    }
+
+    private void OnBack(TitleBar sender, object args) => ClosePage();
+
+    /// <summary>
+    /// Alt+Left leads back too, unless there's a dialog or a menu on top of the page. As an accelerator it wouldn't in the photo
+    /// history, where the list takes the arrow keys first.
+    /// </summary>
+    private void OnKey(object sender, KeyRoutedEventArgs e)
+    {
+        if (_closePage is not null && e is { Key: VirtualKey.Left, KeyStatus.IsMenuKeyDown: true }
+            && VisualTreeHelper.GetOpenPopupsForXamlRoot(Content.XamlRoot).All(p => p.Child is ToolTip))
+        {
+            e.Handled = true;
+            ClosePage();
         }
     }
 
@@ -163,7 +192,12 @@ public sealed partial class MainWindow : Window
 
     private void OnBackgroundSettings(object sender, RoutedEventArgs e) => Work.OpenBackgroundSettings();
 
-    private void OnHomeSizeChanged(object sender, SizeChangedEventArgs e) => FitPhoto();
+    private void OnHomeSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // In a narrow window, the symbols have to do.
+        SecondLabel.Visibility = HistoryLabel.Visibility = e.NewSize.Width < 580 ? Visibility.Collapsed : Visibility.Visible;
+        FitPhoto();
+    }
 
     // Not at once: when the display's scale changes, the window itself is only about to follow.
     private void OnHomePanelSizeChanged(object sender, SizeChangedEventArgs e) => DispatcherQueue.TryEnqueue(Fit);

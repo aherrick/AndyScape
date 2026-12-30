@@ -19,15 +19,17 @@ public sealed partial class FlyoutWindow : Window
     private const int SameClick = 300;
 
     private readonly Action _showWindow;
+    private readonly Action _showHistory;
     private readonly Action _quit;
     private readonly DispatcherQueueTimer _doubleClick;
     private Point _icon;
     private long _hiddenAt;
 
-    public FlyoutWindow(RotationViewModel rotation, Action showWindow, Action quit)
+    public FlyoutWindow(RotationViewModel rotation, Action showWindow, Action showHistory, Action quit)
     {
         Rotation = rotation;
         _showWindow = showWindow;
+        _showHistory = showHistory;
         _quit = quit;
         InitializeComponent();
 
@@ -153,6 +155,8 @@ public sealed partial class FlyoutWindow : Window
     }
 
     private void OnOpen(object sender, RoutedEventArgs e) => _showWindow();
+
+    private void OnHistory(object sender, RoutedEventArgs e) => _showHistory();
 
     private void OnBackgroundSettings(object sender, RoutedEventArgs e) => Work.OpenBackgroundSettings();
 

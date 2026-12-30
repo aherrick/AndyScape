@@ -2,16 +2,14 @@
     x:Class="AndyScape.Views.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AndyScape.Views"
     xmlns:vm="using:AndyScape.ViewModels"
     Title="AndyScape">
     <Window.SystemBackdrop>
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid KeyboardAcceleratorPlacementMode="Hidden" RowDefinitions="Auto,*">
-        <Grid.KeyboardAccelerators>
-            <KeyboardAccelerator Key="Left" Invoked="OnBackKey" Modifiers="Menu" />
-        </Grid.KeyboardAccelerators>
+    <Grid PreviewKeyDown="OnKey" RowDefinitions="Auto,*">
         <TitleBar
             x:Name="AppTitleBar"
             Title="AndyScape"
@@ -79,20 +77,22 @@
                     <Grid Margin="18,0,18,15" VerticalAlignment="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel VerticalAlignment="Bottom" Spacing="3">
                             <TextBlock
+                                x:Name="TitleText"
                                 FontSize="22"
                                 FontWeight="Bold"
                                 Foreground="White"
                                 Text="{x:Bind Rotation.Title, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
-                                ToolTipService.ToolTip="{x:Bind Rotation.Title, Mode=OneWay}" />
+                                ToolTipService.ToolTip="{x:Bind local:FullText.IfCut(Rotation.Title, TitleText.IsTextTrimmed), Mode=OneWay}" />
                             <TextBlock
+                                x:Name="CreditText"
                                 FontSize="13"
                                 Foreground="#EBFFFFFF"
                                 MaxLines="2"
                                 Text="{x:Bind Rotation.Credit, Mode=OneWay}"
                                 TextTrimming="CharacterEllipsis"
                                 TextWrapping="Wrap"
-                                ToolTipService.ToolTip="{x:Bind Rotation.Credit, Mode=OneWay}" />
+                                ToolTipService.ToolTip="{x:Bind local:FullText.IfCut(Rotation.Credit, CreditText.IsTextTrimmed), Mode=OneWay}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="8">
                             <StackPanel.Resources>
@@ -153,10 +153,23 @@
                             AutomationProperties.Name="{x:Bind Rotation.Second.Name, Mode=OneWay}"
                             Command="{x:Bind Rotation.Second.Command, Mode=OneWay}"
                             Style="{x:Bind Rotation.SecondStyle, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind local:FullText.IfHidden(Rotation.Second.Name, SecondLabel.Visibility), Mode=OneWay}"
                             Visibility="{x:Bind Rotation.HasSecond, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="10">
                                 <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Second.Glyph, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Rotation.Second.Text, Mode=OneWay}" />
+                                <TextBlock x:Name="SecondLabel" Text="{x:Bind Rotation.Second.Text, Mode=OneWay}" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="HistoryButton"
+                            Height="35"
+                            Padding="16,0"
+                            AutomationProperties.Name="Photo history"
+                            Click="OnHistory"
+                            ToolTipService.ToolTip="{x:Bind local:FullText.IfHidden('Photo history', HistoryLabel.Visibility), Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <FontIcon FontSize="14" Glyph="&#xE81C;" />
+                                <TextBlock x:Name="HistoryLabel" Text="History" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -164,13 +177,16 @@
                         <Ellipse Width="8" Height="8" Fill="{ThemeResource RotatingBrush}" Visibility="{x:Bind Rotation.IsRotating, Mode=OneWay}" />
                         <Ellipse Width="8" Height="8" Fill="{ThemeResource WaitingBrush}" Visibility="{x:Bind Rotation.IsWaiting, Mode=OneWay}" />
                         <TextBlock
+                            x:Name="StatusText"
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             AutomationProperties.LiveSetting="Polite"
                             FontSize="13"
+                            MaxLines="2"
                             Text="{x:Bind Rotation.Status, Mode=OneWay}"
                             TextTrimming="CharacterEllipsis"
-                            ToolTipService.ToolTip="{x:Bind Rotation.Status, Mode=OneWay}" />
+                            TextWrapping="Wrap"
+                            ToolTipService.ToolTip="{x:Bind local:FullText.IfCut(Rotation.Status, StatusText.IsTextTrimmed), Mode=OneWay}" />
                     </Grid>
                 </Grid>
 

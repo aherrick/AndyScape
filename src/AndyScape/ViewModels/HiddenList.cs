@@ -57,7 +57,7 @@ public sealed partial class HiddenRow(Photo photo, HiddenList list)
 
     public string Title => photo.Title;
 
-    public string Detail => photo.FilePath is { } file && photo.IsOwn ? file : RotationViewModel.CreditFor(photo);
+    public string Detail => RotationViewModel.DetailFor(photo);
 
     public bool HasPage => Work.WebPage(photo.PageUrl) is not null;
 

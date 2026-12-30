@@ -5,21 +5,22 @@ public static class Log
 {
     private const long MaxBytes = 1_000_000;
     private static readonly Lock Gate = new();
-    private static string? _file;
+
+    public static string? FilePath { get; private set; }
 
     public static void Open(string folder)
     {
         Directory.CreateDirectory(folder);
-        _file = Path.Combine(folder, "log.txt");
-        if (File.Exists(_file) && new FileInfo(_file).Length > MaxBytes)
+        FilePath = Path.Combine(folder, "log.txt");
+        if (File.Exists(FilePath) && new FileInfo(FilePath).Length > MaxBytes)
         {
-            File.Delete(_file);
+            File.Delete(FilePath);
         }
     }
 
     public static void Write(string message)
     {
-        if (_file is null)
+        if (FilePath is null)
         {
             return;
         }
@@ -28,7 +29,7 @@ public static class Log
         {
             lock (Gate)
             {
-                File.AppendAllText(_file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
+                File.AppendAllText(FilePath, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -220,12 +220,21 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <Button Margin="0,8,0,0" AutomationProperties.Name="Add category" Click="OnAddCategory">
-                <StackPanel Orientation="Horizontal" Spacing="9">
-                    <FontIcon FontSize="12" Glyph="&#xE710;" />
-                    <TextBlock FontSize="13" Text="Add category" />
-                </StackPanel>
-            </Button>
+            <Grid Margin="0,8,0,0">
+                <Button AutomationProperties.Name="Add category" Click="OnAddCategory">
+                    <StackPanel Orientation="Horizontal" Spacing="9">
+                        <FontIcon FontSize="12" Glyph="&#xE710;" />
+                        <TextBlock FontSize="13" Text="Add category" />
+                    </StackPanel>
+                </Button>
+                <HyperlinkButton
+                    Margin="0,0,-11,0"
+                    HorizontalAlignment="Right"
+                    Click="OnOpenLog"
+                    Content="Open log"
+                    FontSize="13"
+                    ToolTipService.ToolTip="What each source sent, and why some photos aren’t used" />
+            </Grid>
 
             <ContentControl
                 Margin="0,14,0,0"

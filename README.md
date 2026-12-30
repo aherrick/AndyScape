@@ -12,13 +12,13 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 2. AndyScape starts right away: the first photo goes on your desktop and lock screen, and a new one follows every 30 minutes. It also starts with Windows from then on. If you don't want that, or your lock screen to change, switch it off in the window.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily. If you like, switch on **Dark photos at night**.
 
-Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Photo sources**, **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**, and says which version you have. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
+Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Photo sources**, **Photo history**, **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**, and says which version you have. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
 
 When there's a new version, AndyScape tells you once a day until you say yes or no. It's only installed if you click that notification, or choose **Update** in the menu or at the top of the window, and say yes.
 
 ## Photo sources
 
-**Photo sources**, in the window and in the tray menu, shows where the photos in each category come from: how every source is set up, how many photos it has and when it was last asked. Switch off what you don't like, or choose **Check now** to try them all.
+**Photo sources**, in the window and in the tray menu, shows where the photos in each category come from: how every source is set up, how many photos it has and when it was last asked. Switch off what you don't like, or choose **Check now** to try them all. To see what each source sent and why some photos weren't used, choose **Open log** at the end of the page.
 
 ![The sources of the Space category, each with its number of photos and the time it was last asked](assets/sources.png)
 
@@ -49,6 +49,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 ## Good to know
 
 - AndyScape goes easy on the sites it uses: on its own, it fetches a source's list of photos only when it's that source's turn, and once a day at most. Before its first turn, a source says **Not needed yet**.
+- Missed a good one? **History**, beside **Pause**, has the last 100 photos that were on your desktop. **Set as wallpaper** brings one back, until the next change.
 - Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
 - **Dark photos at night** is off at first, so any photo can come at any time. Switched on, only dark ones come from 7 PM to 7 AM, and any by day, with a new photo at both times. AndyScape goes by how bright a photo is, mostly from a small preview. Where few are dark, such as tropical beaches, it takes the darkest it finds.
 - After sleep, the photo changes once at most, however many changes were missed.
@@ -60,7 +61,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 
 ## Your data
 
-Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
+Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, small copies of the last hundred, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
 
 That folder stays when you update or uninstall the app. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
 

@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using AndyScape.Models;
 using AndyScape.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -79,10 +78,10 @@ public sealed partial class RotationViewModel : ObservableObject
 
     public string Location => IsTheirs ? "" : _photo?.Location ?? "";
 
-    public bool HasSource => !IsTheirs && (_photo?.IsOwn == true || SourcePage is not null);
+    public bool HasSource => Photo is { } photo && Work.HasSource(photo);
 
     /// <summary>For menus and the small button, where the source goes without saying.</summary>
-    public string SourceName => _photo?.IsOwn == true ? "Show in File Explorer" : "View this photo on the web";
+    public string SourceName => Work.SourceName(_photo);
 
     public string SourceLink => _photo?.IsOwn == true ? SourceName : $"Read more on {_photo?.Source}";
 
@@ -119,8 +118,6 @@ public sealed partial class RotationViewModel : ObservableObject
     private bool CanChange => !_isBusy;
 
     private bool CanHide(Photo? photo) => photo is not null && !_isBusy;
-
-    private Uri? SourcePage => Work.WebPage(_photo?.PageUrl);
 
     private Uri? LicensePage => Work.WebPage(_photo?.LicenseUrl);
 
@@ -198,20 +195,19 @@ public sealed partial class RotationViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(HasSource))]
     private void OpenSource()
     {
-        if (_photo?.IsOwn == true)
+        if (_photo is not null)
         {
-            Process.Start("explorer.exe", $"/select,\"{_photo.FilePath}\"");
-        }
-        else
-        {
-            Work.Open(SourcePage);
+            Work.OpenSource(_photo);
         }
     }
 
     [RelayCommand]
     private void OpenLicense() => Work.Open(LicensePage);
 
-    public static string CreditFor(Photo photo)
+    /// <summary>What to say about a photo in a list. For the user's own, that's where it is.</summary>
+    public static string DetailFor(Photo photo) => photo.FilePath is { } file && photo.IsOwn ? file : CreditFor(photo);
+
+    private static string CreditFor(Photo photo)
     {
         // "NASA, ESA, CSA, STScI" needs no "NASA" after it.
         var source = photo.Credit?.Contains(photo.Source, StringComparison.OrdinalIgnoreCase) == true ? null : photo.Source;

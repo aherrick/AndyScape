@@ -45,6 +45,8 @@ internal sealed class TestApp : IAsyncDisposable
 
     public PhotoPicker Picker { get; private set; } = null!;
 
+    public PhotoHistory History { get; private set; } = null!;
+
     public RotationService Rotation { get; private set; } = null!;
 
     public Settings Settings => Store.Settings;
@@ -65,7 +67,8 @@ internal sealed class TestApp : IAsyncDisposable
         var own = new LocalPhotos();
         Lists = new SourceLists(Store.Settings, _shipped, [.. Enum.GetValues<SourceKind>().Select(kind => new FakeProvider(Sources, kind))], Path.Combine(Folder, "data", "Cache", "Sources"), Clock);
         Picker = new PhotoPicker(Store.Settings, Lists, own);
-        Rotation = new RotationService(Store, Picker, new ImageCacheService(http, Images), own, Desktop, Clock);
+        History = new PhotoHistory(Store, Clock);
+        Rotation = new RotationService(Store, Picker, new ImageCacheService(http, Images), own, History, Desktop, Clock);
         _runs.Add(Rotation);
         _folders.Add(own);
         await Rotation.InitializeAsync();
@@ -117,6 +120,7 @@ internal sealed class TestApp : IAsyncDisposable
         foreach (var run in _runs)
         {
             run.Dispose();
+            await Until(() => !run.IsBusy);
             await run.Filling;
         }
 

@@ -239,7 +239,8 @@ public sealed class ImageCacheService
         }
     }
 
-    private static void Delete(string path)
+    /// <summary>Deletes a file nobody needs anymore, if it can be deleted now.</summary>
+    public static void Delete(string path)
     {
         try
         {

@@ -25,6 +25,7 @@ public partial class App : Application
     private LocalPhotos? _own;
     private SourceLists? _sources;
     private SourceChecker? _checker;
+    private PhotoHistory? _history;
     private StartupService? _startup;
     private Updates? _updates;
     private TrayService? _trayIcon;
@@ -56,10 +57,11 @@ public partial class App : Application
         var cache = new ImageCacheService(http, Path.Combine(folder, "Cache", "Images"));
         _checker = new SourceChecker(_sources, cache);
         _wallpaper = _dryRun ? new DryRunWallpaper() : new WallpaperService();
-        _rotation = new RotationService(store, picker, cache, _own, _wallpaper, TimeProvider.System);
+        _history = new PhotoHistory(store, TimeProvider.System);
+        _rotation = new RotationService(store, picker, cache, _own, _history, _wallpaper, TimeProvider.System);
 
         _updates = new Updates(store, (title, text) => _trayIcon!.Notify(title, text), Quit);
-        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, _updates, ToggleFlyout, ShowWindow, ShowSources, Quit);
+        _trayIcon = new TrayService(new RotationViewModel(_rotation), _startup, _updates, ToggleFlyout, ShowWindow, ShowSources, ShowHistory, Quit);
         ThreadPool.RegisterWaitForSingleObject(_show, (_, _) => _dispatcher.TryEnqueue(ShowWindow), null, Timeout.Infinite, executeOnlyOnce: false);
         _wallpaper.Changed += OnDesktopChanged;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
@@ -79,11 +81,13 @@ public partial class App : Application
         }
     }
 
-    private void ShowWindow() => OpenWindow(atSources: false);
+    private void ShowWindow() => OpenWindow(_ => { });
 
-    private void ShowSources() => OpenWindow(atSources: true);
+    private void ShowSources() => OpenWindow(w => w.ShowSources());
 
-    private void OpenWindow(bool atSources)
+    private void ShowHistory() => OpenWindow(w => w.ShowHistory());
+
+    private void OpenWindow(Action<MainWindow> turnTo)
     {
         // The window wouldn't close while there's a menu.
         _trayIcon!.CloseMenu();
@@ -92,13 +96,15 @@ public partial class App : Application
             new RotationViewModel(_rotation!, WindowImageWidth),
             new SettingsViewModel(_rotation!, _sources!, _own!, _startup!),
             _updates!,
-            () => new SourcesViewModel(_rotation!, _sources!, _checker!));
-        _window.Open(atSources);
+            () => new SourcesViewModel(_rotation!, _sources!, _checker!),
+            () => new HistoryViewModel(_rotation!, _history!));
+        turnTo(_window);
+        _window.Open();
     }
 
     private void ToggleFlyout(Point icon)
     {
-        _flyout ??= new FlyoutWindow(new RotationViewModel(_rotation!, FlyoutImageWidth), ShowWindow, Quit);
+        _flyout ??= new FlyoutWindow(new RotationViewModel(_rotation!, FlyoutImageWidth), ShowWindow, ShowHistory, Quit);
         _flyout.Toggle(icon);
     }
 

@@ -59,6 +59,32 @@ public class NightTests
         Assert.Equal((true, 2), (app.Settings.DarkAtNight, app.Desktop.Applied.Count));
     }
 
+    [Fact]
+    public async Task AtNight_ALightPhotoBroughtBack_StaysUntilTheNextChange()
+    {
+        await using var app = CreateApp();
+        app.Settings.DarkAtNight = false;
+        await app.LaunchAsync();
+        while (app.Rotation.Current!.Brightness != IsLight)
+        {
+            await app.Rotation.NextAsync();
+            await app.Rotation.Filling;
+        }
+
+        var light = app.Rotation.Current!;
+        await app.Rotation.SetDarkAtNightAsync(true);
+        await app.Rotation.Filling;
+        Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
+
+        Assert.True(await app.Rotation.ShowAgainAsync(light));
+        await app.PassAsync(TimeSpan.FromMinutes(10));
+        await app.Rotation.WakeAsync();
+        await app.Rotation.Filling;
+        Assert.Equal((light.Id, IsLight), (app.CurrentId, app.Rotation.Current!.Brightness));
+        await app.PassAsync(TimeSpan.FromMinutes(20));
+        Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

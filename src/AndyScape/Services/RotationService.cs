@@ -21,7 +21,6 @@ public sealed class RotationService : IDisposable
     public const int Morning = 7, Evening = 19;
 
     private const int Ahead = 2;
-    private const int HistoryLength = 1000;
     private const int Attempts = 6;
     private const int Tries = 30;
     private static readonly TimeSpan[] Retries = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
@@ -30,6 +29,7 @@ public sealed class RotationService : IDisposable
     private readonly PhotoPicker _picker;
     private readonly ImageCacheService _cache;
     private readonly LocalPhotos _own;
+    private readonly PhotoHistory _history;
     private readonly IWallpaperService _wallpaper;
     private readonly TimeProvider _clock;
 
@@ -45,12 +45,13 @@ public sealed class RotationService : IDisposable
     private ITimer? _timer;
     private int _failures;
 
-    public RotationService(SettingsService store, PhotoPicker picker, ImageCacheService cache, LocalPhotos own, IWallpaperService wallpaper, TimeProvider clock)
+    public RotationService(SettingsService store, PhotoPicker picker, ImageCacheService cache, LocalPhotos own, PhotoHistory history, IWallpaperService wallpaper, TimeProvider clock)
     {
         _store = store;
         _picker = picker;
         _cache = cache;
         _own = own;
+        _history = history;
         _wallpaper = wallpaper;
         _clock = clock;
 
@@ -94,7 +95,7 @@ public sealed class RotationService : IDisposable
     public bool UsesLockScreen => State.LockScreen is not null;
 
     /// <summary>What's now going on in the background, for tests to wait on.</summary>
-    internal Task Filling => Task.WhenAll(_fill, _follow);
+    internal Task Filling => Task.WhenAll(_fill, _follow, _history.Copying);
 
     private RotationState State => _store.State;
 
@@ -108,12 +109,18 @@ public sealed class RotationService : IDisposable
     {
         await _own.SetFoldersAsync(Settings.Folders);
         State.Upcoming = [.. State.Upcoming.Where(p => File.Exists(p.FilePath) && _picker.Suits(p))];
-        if (State.Current is null)
+        if (State.Current is not { } photo)
         {
             // What's on the desktop makes way for the first photo. If another background is chosen before that comes, it stays.
             KeepDesktop();
             await CatchUpAsync();
             return;
+        }
+
+        if (_history.Photos.Count == 0)
+        {
+            // Up to version 1.0.11 only the IDs were kept.
+            _history.Add(photo);
         }
 
         await WakeAsync();
@@ -125,6 +132,37 @@ public sealed class RotationService : IDisposable
     }
 
     public Task NextAsync() => IsBusy ? Task.CompletedTask : ChangeAsync();
+
+    /// <summary>Puts an earlier photo back on the desktop, for one full interval. False if it can't be had anymore.</summary>
+    public async Task<bool> ShowAgainAsync(Photo photo)
+    {
+        await _changing.WaitAsync();
+        try
+        {
+            IsBusy = true;
+            Changed?.Invoke();
+            if (await _cache.DownloadAsync(photo, _work.Token) is not { } ready || !File.Exists(ready.FilePath) || !await ApplyAsync(ready))
+            {
+                return false;
+            }
+
+            // Someone chose it, so it may stay at night too, however light it is.
+            Follow(ready with { IsForNight = IsNight });
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            // The rotation was paused before the photo was here.
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+            _store.SaveState();
+            _changing.Release();
+            Changed?.Invoke();
+        }
+    }
 
     /// <summary>Never shows a photo again. If it's the one showing, the next one comes right away.</summary>
     public Task HideAsync(Photo photo)
@@ -351,17 +389,7 @@ public sealed class RotationService : IDisposable
                 return;
             }
 
-            // The desktop shows our photo again, so a pause for someone else's becomes an ordinary one.
-            State.Pause = State.Pause == PauseReason.DesktopChanged ? PauseReason.User : State.Pause;
-            State.Current = photo;
-            _failures = 0;
-            _store.History.Remove(photo.Id);
-            _store.History.Add(photo.Id);
-            _store.History.RemoveRange(0, Math.Max(0, _store.History.Count - HistoryLength));
-            _store.SaveHistory();
-            Schedule(Interval);
-            Fill();
-            _follow = FollowOnLockScreenAsync();
+            Follow(photo);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -376,6 +404,21 @@ public sealed class RotationService : IDisposable
             _changing.Release();
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>What follows once a photo is on the desktop.</summary>
+    private void Follow(Photo photo)
+    {
+        // The desktop shows our photo again, so a pause for someone else's becomes an ordinary one.
+        State.Pause = State.Pause == PauseReason.DesktopChanged ? PauseReason.User : State.Pause;
+        State.Current = photo;
+        State.Upcoming = [.. State.Upcoming.Where(p => p.Id != photo.Id)];
+        _failures = 0;
+        Log.Write($"{photo.Id} is on the desktop: {photo.Title}");
+        _history.Add(photo);
+        Schedule(Interval);
+        Fill();
+        _follow = FollowOnLockScreenAsync();
     }
 
     /// <summary>The first photo comes, or a dark one if it's night by now. Otherwise the ones for later are made ready.</summary>

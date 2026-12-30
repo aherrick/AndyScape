@@ -25,6 +25,7 @@ public sealed partial class TrayService : IDisposable
     private readonly Updates _updates;
     private readonly RelayCommand _open;
     private readonly RelayCommand _openSources;
+    private readonly RelayCommand _openHistory;
     private readonly RelayCommand _toggleStartup;
     private readonly RelayCommand _exit;
     private readonly TaskbarIcon _icon;
@@ -35,13 +36,14 @@ public sealed partial class TrayService : IDisposable
     private Point? _menuAt;
     private bool _isMenuOpen;
 
-    public TrayService(RotationViewModel rotation, StartupService startup, Updates updates, Action<Point> toggleFlyout, Action showWindow, Action showSources, Action quit)
+    public TrayService(RotationViewModel rotation, StartupService startup, Updates updates, Action<Point> toggleFlyout, Action showWindow, Action showSources, Action showHistory, Action quit)
     {
         _rotation = rotation;
         _startup = startup;
         _updates = updates;
         _open = new RelayCommand(showWindow);
         _openSources = new RelayCommand(showSources);
+        _openHistory = new RelayCommand(showHistory);
         _toggleStartup = new RelayCommand(ToggleStartup);
         _exit = new RelayCommand(quit);
         _icon = new TaskbarIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "andyscape.ico"), SmallIconSize()) };
@@ -154,6 +156,7 @@ public sealed partial class TrayService : IDisposable
     {
         yield return Item("Open AndyScape", _open);
         yield return Item("Photo sources", _openSources);
+        yield return Item("Photo history", _openHistory);
         yield return new PopupMenuSeparator();
         yield return Item(_rotation.First.Name, _rotation.First.Command);
         if (_rotation.Second is { } second)

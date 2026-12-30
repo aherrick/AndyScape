@@ -38,6 +38,8 @@ public sealed partial class SourcesView : UserControl
 
     private async void OnAddCategory(object sender, RoutedEventArgs e) => await ShowAsync(new AddSourceDialog(Sources));
 
+    private void OnOpenLog(object sender, RoutedEventArgs e) => Work.OpenLog();
+
     private async void OnShowPhotos(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).Tag is not SourceRow row || Sources.Groups.FirstOrDefault(g => g.Category == row.Source.Category) is not { } group)

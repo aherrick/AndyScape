@@ -2,6 +2,7 @@
     x:Class="AndyScape.Views.FlyoutWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AndyScape.Views"
     Title="AndyScape">
     <Window.SystemBackdrop>
         <DesktopAcrylicBackdrop />
@@ -33,6 +34,7 @@
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuFlyoutItem Click="OnOpen" Text="Open AndyScape" />
+                                <MenuFlyoutItem Click="OnHistory" Text="Photo history" />
                                 <MenuFlyoutItem Click="OnBackgroundSettings" Text="Windows background settings" />
                                 <MenuFlyoutItem
                                     Command="{x:Bind Rotation.OpenLicenseCommand}"
@@ -68,6 +70,7 @@
                     TextTrimming="CharacterEllipsis"
                     TextWrapping="Wrap" />
                 <TextBlock
+                    x:Name="CreditText"
                     Margin="0,2,0,0"
                     FontSize="12"
                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -75,7 +78,7 @@
                     Text="{x:Bind Rotation.Credit, Mode=OneWay}"
                     TextTrimming="CharacterEllipsis"
                     TextWrapping="Wrap"
-                    ToolTipService.ToolTip="{x:Bind Rotation.Credit, Mode=OneWay}" />
+                    ToolTipService.ToolTip="{x:Bind local:FullText.IfCut(Rotation.Credit, CreditText.IsTextTrimmed), Mode=OneWay}" />
                 <TextBlock
                     Margin="0,10,0,0"
                     FontSize="13"
@@ -103,13 +106,14 @@
                     <Ellipse Width="8" Height="8" Fill="{ThemeResource RotatingBrush}" Visibility="{x:Bind Rotation.IsRotating, Mode=OneWay}" />
                     <Ellipse Width="8" Height="8" Fill="{ThemeResource WaitingBrush}" Visibility="{x:Bind Rotation.IsWaiting, Mode=OneWay}" />
                     <TextBlock
+                        x:Name="StatusText"
                         Grid.Column="1"
                         VerticalAlignment="Center"
                         AutomationProperties.LiveSetting="Polite"
                         FontSize="13"
                         Text="{x:Bind Rotation.Status, Mode=OneWay}"
                         TextTrimming="CharacterEllipsis"
-                        ToolTipService.ToolTip="{x:Bind Rotation.Status, Mode=OneWay}" />
+                        ToolTipService.ToolTip="{x:Bind local:FullText.IfCut(Rotation.Status, StatusText.IsTextTrimmed), Mode=OneWay}" />
                     <Button
                         Grid.Column="2"
                         Margin="0,0,-8,0"

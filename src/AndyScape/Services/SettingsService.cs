@@ -21,6 +21,7 @@ public sealed class SettingsService
         Settings = Load<Settings>("settings.json");
         State = Load<RotationState>("state.json");
         History = Load<List<string>>("history.json");
+        Shown = Load<List<ShownPhoto>>("shown.json");
     }
 
     public string Folder { get; }
@@ -32,11 +33,16 @@ public sealed class SettingsService
     /// <summary>IDs of photos already shown, oldest first.</summary>
     public List<string> History { get; }
 
+    /// <summary>The last of them in full, the latest first. A change replaces the list, since several threads read it.</summary>
+    public IReadOnlyList<ShownPhoto> Shown { get; set; }
+
     public void SaveSettings() => Save("settings.json", Settings);
 
     public void SaveState() => Save("state.json", State);
 
     public void SaveHistory() => Save("history.json", History);
+
+    public void SaveShown() => Save("shown.json", Shown);
 
     private T Load<T>(string name)
         where T : new()
