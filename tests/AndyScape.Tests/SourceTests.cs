@@ -369,6 +369,17 @@ public class SourceTests
         }
     }
 
+    [Fact]
+    public async Task AnyOtherFeedInTheList_NeedNotBeAboutTheSky()
+    {
+        const string feed = """
+            <rss><channel><title>Islands</title>
+              <item><title>Lagoon at noon</title><description>Palm trees and turquoise water.</description><enclosure url="https://photos.example/lagoon.jpg" type="image/jpeg"/></item>
+            </channel></rss>
+            """;
+        Assert.Equal("Lagoon at noon", Assert.Single(await ReadAsync(feed, new(Tropical, Feed, "https://photos.example/feed", "Islands"))).Title);
+    }
+
     [Theory]
     [InlineData("https://esahubble.org/images/feed/top100/", "https://esahubble.org/images/archive/top100/")]
     [InlineData("https://www.eso.org/public/images/feed/category/chile/", "https://www.eso.org/public/images/archive/category/chile/")]

@@ -103,10 +103,10 @@ public sealed partial class FeedProvider(HttpClient http) : IPhotoProvider
         return original == image ? photo : photo with { ImageUrl = original, OtherImageUrl = image, SmallImageUrl = photo.SmallImageUrl ?? image };
     }
 
-    // Hubble and Webb only show space. ESO and NOIRLab also show their telescopes at night, and people and animals there, so each
-    // photo goes where it belongs, if anywhere.
+    // ESO and NOIRLab show space, but also their telescopes at night, and people and animals there, so each photo of theirs goes
+    // where it belongs, if anywhere.
     private static bool Suits(PhotoSource source, string title, string description) =>
-        PhotoRules.LooksLikePhoto(title) && !SeveralInOne().IsMatch(description) && (source.Name is "ESA/Hubble" or "ESA/Webb" || Sort(title, description) == source.Category);
+        PhotoRules.LooksLikePhoto(title) && !SeveralInOne().IsMatch(description) && (source.Name is not ("ESO" or "NOIRLab") || Sort(title, description) == source.Category);
 
     /// <summary>The photo the feed attaches, the largest if there are several, or else the first one in its text.</summary>
     private static string? PhotoIn(XElement item, string html, PhotoSource source)
