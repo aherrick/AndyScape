@@ -107,9 +107,12 @@ public sealed partial class FlyoutWindow : Window
             area.Height -= (int)(TaskbarHeight * scale);
         }
 
+        // Windows counts the thin line around the window as part of it. Without that, the panel wouldn't quite fit, and it would
+        // scroll by a pixel or two.
+        var line = AppWindow.Size.Width - AppWindow.ClientSize.Width;
         var margin = (int)(Margin * scale);
-        var width = (int)Math.Ceiling(Panel.Width * scale);
-        var height = Math.Min((int)Math.Ceiling(contentHeight * scale), area.Height - (2 * margin));
+        var width = (int)Math.Ceiling(Panel.Width * scale) + line;
+        var height = Math.Min((int)Math.Ceiling(contentHeight * scale) + line, area.Height - (2 * margin));
         var x = area.X > display.OuterBounds.X ? area.X + margin : area.X + area.Width - width - margin;
         var y = area.Y > display.OuterBounds.Y ? area.Y + margin : area.Y + area.Height - height - margin;
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
