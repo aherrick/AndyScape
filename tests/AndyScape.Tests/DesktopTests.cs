@@ -78,8 +78,38 @@ public class DesktopTests
         Assert.False(startup.IsOn);
         Assert.True(startup.TrySet(true));
         Assert.True(startup.IsOn);
-        startup.Forget();
+        Assert.True(startup.TrySet(false));
         Assert.False(startup.IsOn);
+    }
+
+    [Fact]
+    public void ANewCopy_StartsWithWindows_AndLaterThatStaysAsTheUserLeftIt()
+    {
+        SkipOnYourComputer();
+        var folder = Path.Combine(Path.GetTempPath(), "AndyScape-new-copy");
+        var startup = new StartupService(dryRun: false);
+        startup.Install(folder);
+        Assert.True(startup.IsOn);
+
+        // The folder comes with the first launch.
+        Directory.CreateDirectory(folder);
+        foreach (var isOn in new[] { true, false })
+        {
+            Assert.True(startup.TrySet(isOn));
+
+            // The installer can replace the copy that's there.
+            startup.Install(folder);
+            Assert.Equal(isOn, startup.IsOn);
+
+            // Or it's gone for a while, and with it the entry.
+            startup.Uninstall(folder);
+            Assert.False(startup.IsOn);
+            startup.Install(folder);
+            Assert.Equal(isOn, startup.IsOn);
+            Assert.Empty(Directory.GetFiles(folder));
+        }
+
+        Directory.Delete(folder);
     }
 
     private static void SkipOnYourComputer() => Assert.SkipUnless(Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "It would change your desktop.");

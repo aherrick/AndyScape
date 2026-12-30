@@ -14,9 +14,6 @@ public enum PauseReason
 /// <summary>Where the rotation stands. Saved after every change, so a restart carries on from here.</summary>
 public sealed class RotationState
 {
-    /// <summary>False until the user first starts it. Until then photos are only previewed and the desktop is left alone.</summary>
-    public bool Started { get; set; }
-
     public PauseReason Pause { get; set; }
 
     public DateTimeOffset? NextChangeUtc { get; set; }

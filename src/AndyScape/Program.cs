@@ -8,6 +8,9 @@ namespace AndyScape;
 
 public static partial class Program
 {
+    /// <summary>Where the settings and photos are.</summary>
+    public static string Folder { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndyScape");
+
     /// <summary>
     /// Runs one AndyScape per sign-in; starting it again shows the one already running. "--tray" starts without a window,
     /// as Windows does at sign-in. "--dry-run" keeps its own data and never touches the desktop or the startup entry.
@@ -16,7 +19,11 @@ public static partial class Program
     private static void Main(string[] args)
     {
         // First, as Velopack requires: its installer runs the app to install, update and uninstall it.
-        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => new StartupService(dryRun: false).Forget()).Run();
+        var startup = new StartupService(dryRun: false);
+        VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => startup.Install(Folder))
+            .OnBeforeUninstallFastCallback(_ => startup.Uninstall(Folder))
+            .Run();
 
         var tray = args.Contains("--tray");
         var dryRun = args.Contains("--dry-run");

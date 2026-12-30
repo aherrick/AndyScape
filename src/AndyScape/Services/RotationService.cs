@@ -13,7 +13,7 @@ public enum Trouble
 
 /// <summary>
 /// Changes the photo on time and keeps two more ready. It sleeps between changes: one timer set for the next change, no
-/// polling. The timer, Next and Start all change the photo the same way, one at a time.
+/// polling. The timer and Next change the photo the same way, one at a time.
 /// </summary>
 public sealed class RotationService : IDisposable
 {
@@ -54,8 +54,14 @@ public sealed class RotationService : IDisposable
         _wallpaper = wallpaper;
         _clock = clock;
 
+        if (IsRotating && State.Baseline.Count == 0)
+        {
+            // Up to version 1.0.9 the first photo was only a preview, and the desktop was left alone until the user said so.
+            State.Current = null;
+        }
+
         // A new copy starts by finding a photo.
-        IsBusy = !State.Started && State.Current is null;
+        IsBusy = IsRotating && State.Current is null;
         if (Settings.Hidden is { } ids)
         {
             Settings.HiddenPhotos = [.. picker.Find(ids)];
@@ -68,8 +74,6 @@ public sealed class RotationService : IDisposable
     public event Action? Changed;
 
     public Photo? Current => State.Current;
-
-    public bool Started => State.Started;
 
     public PauseReason Pause => State.Pause;
 
@@ -94,7 +98,7 @@ public sealed class RotationService : IDisposable
 
     private RotationState State => _store.State;
 
-    private bool IsRotating => State.Started && State.Pause == PauseReason.None;
+    private bool IsRotating => State.Pause == PauseReason.None;
 
     /// <summary>Only dark photos are wanted right now.</summary>
     private bool IsNight => Settings.DarkAtNight && _clock.GetLocalNow().Hour is < Morning or >= Evening;
@@ -104,10 +108,11 @@ public sealed class RotationService : IDisposable
     {
         await _own.SetFoldersAsync(Settings.Folders);
         State.Upcoming = [.. State.Upcoming.Where(p => File.Exists(p.FilePath) && _picker.Suits(p))];
-        if (!State.Started && !File.Exists(State.Current?.FilePath))
+        if (State.Current is null)
         {
-            State.Current = null;
-            await ChangeAsync();
+            // What's on the desktop makes way for the first photo. If another background is chosen before that comes, it stays.
+            KeepDesktop();
+            await CatchUpAsync();
             return;
         }
 
@@ -119,33 +124,6 @@ public sealed class RotationService : IDisposable
         }
     }
 
-    /// <summary>Puts the previewed photo on the desktop and begins rotating.</summary>
-    public async Task StartAsync()
-    {
-        await _changing.WaitAsync();
-        try
-        {
-            if (State.Started || State.Current is not { } photo || !await ApplyAsync(photo))
-            {
-                return;
-            }
-
-            State.Started = true;
-            State.Pause = PauseReason.None;
-            Schedule(Interval);
-            _store.SaveState();
-        }
-        finally
-        {
-            _changing.Release();
-            Changed?.Invoke();
-        }
-
-        Fill();
-        _follow = FollowOnLockScreenAsync();
-    }
-
-    /// <summary>The next photo: on the desktop once started, before that only in the preview.</summary>
     public Task NextAsync() => IsBusy ? Task.CompletedTask : ChangeAsync();
 
     /// <summary>Never shows a photo again. If it's the one showing, the next one comes right away.</summary>
@@ -172,33 +150,26 @@ public sealed class RotationService : IDisposable
     }
 
     /// <summary>
-    /// Keeps what's on the desktop, whoever chose it, for one full interval. Only a photo of ours that's too light for the night
-    /// makes way.
+    /// Keeps what's on the desktop, whoever chose it, for one full interval. The next photo only comes right away if there was
+    /// none yet, or if it's night and ours is too light for that.
     /// </summary>
     public async Task ResumeAsync()
     {
         await UpdateAsync(() =>
         {
-            State.Baseline = _wallpaper.GetPaths() ?? State.Baseline;
-            State.AllDesktops = _wallpaper.GetAllPaths();
+            KeepDesktop();
             State.Pause = PauseReason.None;
             Problem = null;
             Schedule(Interval);
         });
-        await FollowNightAsync();
+        await CatchUpAsync();
     }
 
     public Task SetIntervalAsync(int minutes)
     {
         Settings.IntervalMinutes = minutes;
         _store.SaveSettings();
-        return UpdateAsync(() =>
-        {
-            if (IsRotating)
-            {
-                Schedule(Interval);
-            }
-        });
+        return UpdateAsync(Reschedule);
     }
 
     /// <summary>
@@ -211,8 +182,8 @@ public sealed class RotationService : IDisposable
         _store.SaveSettings();
         return Task.Run(async () =>
         {
-            await UpdateAsync(() => Schedule(Interval));
-            await FollowNightAsync();
+            await UpdateAsync(Reschedule);
+            await CatchUpAsync();
         });
     }
 
@@ -255,7 +226,7 @@ public sealed class RotationService : IDisposable
     {
         await DesktopChangedAsync();
         await UpdateAsync(SetTimer);
-        await FollowNightAsync();
+        await CatchUpAsync();
     }
 
     /// <summary>The internet is back: catch up if a change was waiting for it.</summary>
@@ -264,11 +235,6 @@ public sealed class RotationService : IDisposable
         if (_failures > 0 && IsRotating)
         {
             return UpdateAsync(() => Schedule(TimeSpan.Zero));
-        }
-
-        if (!State.Started && State.Current is null && !IsBusy)
-        {
-            return ChangeAsync();
         }
 
         Fill();
@@ -326,10 +292,10 @@ public sealed class RotationService : IDisposable
     private IEnumerable<Photo> InUse => State.Upcoming.Prepend(State.Current).OfType<Photo>();
 
     /// <summary>
-    /// The photo showing is too light for the night. A background the user chose and kept isn't one of ours, so it stays until
-    /// the next change.
+    /// There's no photo yet, or the one showing is too light for the night. A background the user chose and kept isn't one of
+    /// ours, so it stays until the next change.
     /// </summary>
-    private bool IsTooLight => IsNight && State.Pause == PauseReason.None && State.Current is { } photo && !IsDark(photo) && (!State.Started || IsShowing);
+    private bool NeedsChange => IsRotating && (State.Current is not { } photo || (IsNight && !IsDark(photo) && IsShowing));
 
     /// <summary>The current photo is on the desktop, rather than one the user chose and wanted to keep.</summary>
     private bool IsShowing => State.Baseline.Any(p => IsSame(p, State.Current?.FilePath));
@@ -364,7 +330,9 @@ public sealed class RotationService : IDisposable
             Changed?.Invoke();
             var stop = _work.Token;
             var photo = await TakeNextAsync(stop);
-            if (stop.IsCancellationRequested)
+
+            // It may have taken a while to download, and meanwhile someone paused the rotation or chose another background.
+            if (stop.IsCancellationRequested || (when is not null && PauseIfDesktopChanged()))
             {
                 return;
             }
@@ -375,7 +343,7 @@ public sealed class RotationService : IDisposable
                 return;
             }
 
-            if (State.Started && !await ApplyAsync(photo))
+            if (!await ApplyAsync(photo))
             {
                 // To the back of the line, in case it's this photo that Windows has trouble with.
                 State.Upcoming = [.. State.Upcoming, photo];
@@ -410,13 +378,13 @@ public sealed class RotationService : IDisposable
         }
     }
 
-    /// <summary>It may be night by now. If the photo showing is too light for that, the next one comes.</summary>
-    private async Task FollowNightAsync()
+    /// <summary>The first photo comes, or a dark one if it's night by now. Otherwise the ones for later are made ready.</summary>
+    private async Task CatchUpAsync()
     {
-        if (IsTooLight)
+        if (NeedsChange)
         {
             // Asked again when it's this one's turn, since Windows often reports waking up more than once.
-            await ChangeAsync(() => IsTooLight && !PauseIfDesktopChanged());
+            await ChangeAsync(() => NeedsChange && !PauseIfDesktopChanged());
         }
         else
         {
@@ -429,15 +397,8 @@ public sealed class RotationService : IDisposable
         await _own.SetFoldersAsync(Settings.Folders);
         await UpdateAsync(() => State.Upcoming = [.. State.Upcoming.Where(_picker.Suits)]);
 
-        // A preview that no longer belongs is replaced. If there was no photo at all, there may be one now.
-        if (!State.Started && (State.Current is { } preview ? !_picker.Suits(preview) : !IsBusy))
-        {
-            await ChangeAsync();
-        }
-        else
-        {
-            Fill();
-        }
+        // If there was no photo at all, there may be one now.
+        await CatchUpAsync();
     }
 
     private async Task<Photo?> TakeNextAsync(CancellationToken stop)
@@ -651,7 +612,7 @@ public sealed class RotationService : IDisposable
         try
         {
             await Task.Run(() => _wallpaper.Apply(photo.FilePath!));
-            State.Baseline = _wallpaper.GetPaths() ?? [];
+            State.Baseline = _wallpaper.GetPaths() ?? [photo.FilePath!];
             State.AllDesktops = _wallpaper.GetAllPaths();
             Problem = null;
             return true;
@@ -674,7 +635,7 @@ public sealed class RotationService : IDisposable
         await _locking.WaitAsync();
         try
         {
-            if (!State.Started || State.Pause == PauseReason.DesktopChanged || State.LockScreen is not { } last || State.Current?.FilePath is not { } photo)
+            if (State.Pause == PauseReason.DesktopChanged || State.LockScreen is not { } last || State.Current?.FilePath is not { } photo)
             {
                 return true;
             }
@@ -705,6 +666,13 @@ public sealed class RotationService : IDisposable
         {
             _locking.Release();
         }
+    }
+
+    /// <summary>What's on the desktop now is fine. Only what's chosen from here on counts as a change by someone else.</summary>
+    private void KeepDesktop()
+    {
+        State.Baseline = _wallpaper.GetPaths() ?? State.Baseline;
+        State.AllDesktops = _wallpaper.GetAllPaths();
     }
 
     private void NothingToShow()
@@ -740,9 +708,9 @@ public sealed class RotationService : IDisposable
     /// </summary>
     private bool IsBehind() => IsShowing && FindNew().Any(IsOnAnotherDesktop);
 
-    /// <summary>What's on the desktop now but wasn't after our last change.</summary>
+    /// <summary>What's on the desktop now but wasn't after our last change. Nothing, as long as we don't know what was there.</summary>
     private string[] FindNew() =>
-        IsRotating && _wallpaper.GetPaths() is { } paths ? [.. paths.Where(p => !IsSame(p, State.Current?.FilePath) && !State.Baseline.Any(b => IsSame(b, p)))] : [];
+        IsRotating && State.Baseline.Count > 0 && _wallpaper.GetPaths() is { } paths ? [.. paths.Where(p => !IsSame(p, State.Current?.FilePath) && !State.Baseline.Any(b => IsSame(b, p)))] : [];
 
     /// <summary>It was on some virtual desktop all along, so nobody chose it just now. That desktop came to the front.</summary>
     private bool IsOnAnotherDesktop(string path) => State.AllDesktops.Any(p => IsSame(p, path));
@@ -753,6 +721,19 @@ public sealed class RotationService : IDisposable
     {
         State.NextChangeUtc = IsRotating ? _clock.GetUtcNow() + wait : null;
         SetTimer();
+    }
+
+    /// <summary>For other settings. If no photo could be had, the next try comes sooner than the interval, so that one stays.</summary>
+    private void Reschedule()
+    {
+        if (Problem == Trouble.NoPhoto)
+        {
+            SetTimer();
+        }
+        else
+        {
+            Schedule(Interval);
+        }
     }
 
     /// <summary>When the next day or night begins, by the clocks here.</summary>

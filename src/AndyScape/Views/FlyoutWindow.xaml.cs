@@ -35,7 +35,15 @@ public sealed partial class FlyoutWindow : Window
         var presenter = OverlappedPresenter.CreateForContextMenu();
         presenter.IsAlwaysOnTop = true;
         AppWindow.SetPresenter(presenter);
-        AppWindow.IsShownInSwitchers = false;
+        try
+        {
+            AppWindow.IsShownInSwitchers = false;
+        }
+        catch (NotImplementedException)
+        {
+            // Another program took the place of Windows' taskbar, so there's none to keep it out of.
+        }
+
         var round = 2;
         _ = DwmSetWindowAttribute(Handle, 33, round, sizeof(int)); // corner preference
         Activated += OnActivated;
@@ -82,7 +90,8 @@ public sealed partial class FlyoutWindow : Window
         }
     }
 
-    public GridLength SecondColumn(bool isUsed) => isUsed ? new(1, GridUnitType.Star) : new(0);
+    /// <summary>A button on its own takes the whole width.</summary>
+    public int FirstSpan(bool hasSecond) => hasSecond ? 1 : 2;
 
     /// <summary>By the clock: the bottom right, unless the taskbar is at the top or on the left.</summary>
     private void Place(double contentHeight)

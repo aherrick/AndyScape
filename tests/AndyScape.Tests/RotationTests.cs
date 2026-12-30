@@ -11,24 +11,90 @@ public class RotationTests
     private static readonly TimeSpan HalfHour = TimeSpan.FromMinutes(30);
 
     [Fact]
-    public async Task FirstLaunch_PreviewsWithoutTouchingTheDesktop_AndStartAppliesThatPhoto()
+    public async Task AFirstLaunch_StartsRightAway_AndARestartCarriesOn()
     {
         await using var app = new TestApp(new FakeSource("a", 20, Space, Water));
         await app.LaunchAsync();
-
-        Assert.Equal("nasa:carina_nebula", app.CurrentId);
-        await app.Rotation.NextAsync();
-        await app.Rotation.Filling;
-        Assert.NotEqual("nasa:carina_nebula", app.CurrentId);
-        Assert.Empty(app.Desktop.Applied);
-        Assert.Null(app.Rotation.NextChange);
-
-        var preview = app.Rotation.Current!;
-        await app.Rotation.StartAsync();
-        Assert.Equal([preview.FilePath!], app.Desktop.Applied);
+        Assert.Equal(("nasa:carina_nebula", PauseReason.None, false), (app.CurrentId, app.Rotation.Pause, app.Rotation.IsBusy));
+        Assert.Equal([app.Rotation.Current!.FilePath!], app.Desktop.Applied);
+        Assert.Equal(app.Desktop.Applied, app.Desktop.OnLockScreen);
         Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+
+        await app.PassAsync(TimeSpan.FromMinutes(10));
         await app.LaunchAsync();
-        Assert.True(app.Rotation.Started);
+        Assert.Single(app.Desktop.Applied);
+        Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(20), app.Rotation.NextChange);
+        await app.PassAsync(TimeSpan.FromMinutes(20));
+        Assert.Equal(2, app.Desktop.Applied.Count);
+        Assert.Equal(app.Desktop.Applied, app.Desktop.OnLockScreen);
+    }
+
+    [Theory]
+    [InlineData(false, 2)]
+    [InlineData(true, 1)]
+    public async Task AfterAnUpdate_WhatWasOnlyAPreviewStarts_AndARotationCarriesOn(bool wasStarted, int count)
+    {
+        await using var app = new TestApp(new FakeSource("a", 20, Space));
+        await app.LaunchAsync();
+
+        // Up to version 1.0.9 it waited for "Start rotation", and until then knew nothing about the desktop.
+        var file = Path.Combine(app.Folder, "data", "state.json");
+        var state = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
+        state["started"] = wasStarted;
+        if (!wasStarted)
+        {
+            state["baseline"] = new JsonArray();
+            state["allDesktops"] = new JsonArray();
+            Assert.True(state.Remove("nextChangeUtc"));
+        }
+
+        File.WriteAllText(file, state.ToJsonString());
+        app.Clock.Advance(TimeSpan.FromMinutes(10));
+        app.Desktop.Path = wasStarted ? app.Desktop.Path : @"C:\Users\me\Pictures\dog.jpg";
+        await app.LaunchAsync();
+        Assert.Equal((count, PauseReason.None), (app.Desktop.Applied.Count, app.Rotation.Pause));
+        Assert.Equal(app.Rotation.Current!.FilePath, app.Desktop.Path);
+        Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(wasStarted ? 20 : 30), app.Rotation.NextChange);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ABackgroundChosenBeforeTheFirstPhotoComes_StaysUntilTheUserResumes(bool isOffline)
+    {
+        const string theirs = @"C:\Users\me\Pictures\dog.jpg";
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        if (isOffline)
+        {
+            app.Internet.IsDown = true;
+            await app.LaunchAsync();
+            app.Desktop.Path = theirs;
+            app.Internet.IsDown = false;
+            await app.PassAsync(TimeSpan.FromMinutes(5));
+        }
+        else
+        {
+            var answer = new TaskCompletionSource();
+            app.Internet.Hold = answer.Task;
+            var launch = app.LaunchAsync();
+            await TestApp.Until(() => app.Internet.Held == 1);
+            app.Desktop.Path = theirs;
+            answer.SetResult();
+            await launch;
+        }
+
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Equal((theirs, PauseReason.DesktopChanged, false), (app.Desktop.Path, app.Rotation.Pause, app.Rotation.IsBusy));
+            Assert.Empty(app.Desktop.Applied);
+            Assert.Empty(app.Desktop.OnLockScreen);
+            await app.LaunchAsync();
+        }
+
+        // There's no photo to go back to, so the first one comes.
+        await app.Rotation.ResumeAsync();
+        await app.Rotation.Filling;
+        Assert.Equal([app.Rotation.Current!.FilePath!], app.Desktop.Applied);
         Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
     }
 
@@ -36,7 +102,7 @@ public class RotationTests
     public async Task Timer_ChangesOncePerInterval_AndStaysTwoAhead()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         await app.PassAsync(HalfHour - TimeSpan.FromSeconds(1));
         Assert.Single(app.Desktop.Applied);
@@ -50,7 +116,7 @@ public class RotationTests
     public async Task ATimerThatIsEarly_WaitsForTheRest()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // Windows' timers don't go by the clock on the taskbar, and are often a few milliseconds ahead of it.
         app.Clock.AdjustTime(app.Clock.GetUtcNow() - TimeSpan.FromMilliseconds(5));
@@ -65,7 +131,7 @@ public class RotationTests
     {
         var source = new FakeSource("a", 60, Space);
         await using var app = new TestApp(source);
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var before = app.Internet.Downloads;
 
         for (var i = 0; i < 47; i++)
@@ -83,7 +149,7 @@ public class RotationTests
     public async Task Next_ChangesNowAndRestartsTheInterval()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(TimeSpan.FromMinutes(20));
 
         await app.Rotation.NextAsync();
@@ -96,7 +162,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 5, Space));
         app.Store.History.Add("not the very first launch");
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var other = app.Store.State.Upcoming[1];
         await app.Rotation.HideAsync(other);
         var hidden = app.Rotation.Current!;
@@ -124,7 +190,7 @@ public class RotationTests
     public async Task HidingAPhotoThatJustChanged_KeepsTheNewOne()
     {
         await using var app = new TestApp(new FakeSource("a", 20, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // The menu was open when the next photo came.
         var meant = app.Rotation.Current!;
@@ -141,7 +207,7 @@ public class RotationTests
     public async Task HidingAPhotoOffline_KeepsItUntilThereIsAnother()
     {
         await using var app = new TestApp(new FakeSource("a", 20, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Internet.IsDown = true;
         await ShowAsync(app, 2);
 
@@ -161,7 +227,7 @@ public class RotationTests
     public async Task Next_DoesNotWaitForWhatLoadsInTheBackground()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // The two that were ready are used up, and the site doesn't answer.
         app.Internet.Hold = new TaskCompletionSource().Task;
@@ -180,7 +246,7 @@ public class RotationTests
     public async Task ASiteThatDoesNotAnswer_EndsAChangeAfter45Seconds()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.DropReadyPhotos();
         app.Internet.Hold = new TaskCompletionSource().Task;
         var next = app.Rotation.NextAsync();
@@ -194,7 +260,7 @@ public class RotationTests
     public async Task InTheBackground_ASlowSiteHasMoreTime()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var answer = new TaskCompletionSource();
         app.Internet.Hold = answer.Task;
         await app.Rotation.NextAsync();
@@ -210,7 +276,7 @@ public class RotationTests
     public async Task ClickingNextRepeatedlyDuringADownload_ChangesOnce()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.PauseAsync();
         app.DropReadyPhotos();
         var release = new TaskCompletionSource();
@@ -228,7 +294,7 @@ public class RotationTests
     public async Task Pause_StopsEverything_SurvivesARestart_AndResumeWaitsAFullInterval()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.PauseAsync();
         await app.PassAsync(TimeSpan.FromHours(5));
         Assert.Single(app.Desktop.Applied);
@@ -249,7 +315,7 @@ public class RotationTests
     public async Task PausingDuringASlowDownload_LeavesTheDesktopAlone()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.DropReadyPhotos();
         app.Internet.Hold = new TaskCompletionSource().Task;
 
@@ -265,7 +331,7 @@ public class RotationTests
     public async Task SleepingThroughManyChanges_ChangesOnceOnWaking()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // The app was closed, as timers don't run while Windows sleeps either.
         app.Rotation.Dispose();
@@ -285,7 +351,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         app.Clock.Advance(TimeSpan.FromDays(1000));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         app.Clock.AdjustTime(app.Clock.GetUtcNow() - TimeSpan.FromDays(1000));
         await (restarts ? app.LaunchAsync() : app.Rotation.WakeAsync());
@@ -299,7 +365,7 @@ public class RotationTests
     {
         var source = new FakeSource("a", 40, Space);
         await using var app = new TestApp(source);
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Internet.IsDown = true;
 
         await app.PassAsync(HalfHour);
@@ -322,18 +388,48 @@ public class RotationTests
     }
 
     [Fact]
-    public async Task AFirstLaunchOffline_FindsAPhotoOnceTheInternetIsBack()
+    public async Task WhenWindowsCannotSayWhatIsOnTheDesktop_TheFirstPhotoComesAnyway()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        var answer = new TaskCompletionSource();
+        app.Internet.Hold = answer.Task;
+        app.Desktop.IsSilent = true;
+        var launch = app.LaunchAsync();
+        await TestApp.Until(() => app.Internet.Held == 1);
+        app.Desktop.IsSilent = false;
+        answer.SetResult();
+        await launch;
+        Assert.Equal((PauseReason.None, 1), (app.Rotation.Pause, app.Desktop.Applied.Count));
+    }
+
+    [Theory]
+    [InlineData("Windows says so")]
+    [InlineData("the PC wakes up")]
+    [InlineData("the app starts again")]
+    [InlineData("it's time to try again")]
+    public async Task AFirstLaunchOffline_FindsAPhotoOnceTheInternetIsBack(string when)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         app.Internet.IsDown = true;
         await app.LaunchAsync();
-        Assert.Null(app.Rotation.Current);
-        Assert.False(app.Rotation.IsBusy);
+        Assert.Equal((null, Trouble.NoPhoto, false), (app.Rotation.Current, app.Rotation.Problem, app.Rotation.IsBusy));
+
+        // Until then, other settings don't put off the next try.
+        await app.Rotation.SetIntervalAsync(24 * 60);
+        Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), app.Rotation.NextChange);
+        await app.Rotation.SetIntervalAsync(30);
 
         app.Internet.IsDown = false;
-        await app.Rotation.ReconnectedAsync();
-        Assert.NotNull(app.Rotation.Current);
-        Assert.Empty(app.Desktop.Applied);
+        await (when switch
+        {
+            "Windows says so" => app.Rotation.ReconnectedAsync(),
+            "the PC wakes up" => app.Rotation.WakeAsync(),
+            "the app starts again" => app.LaunchAsync(),
+            _ => app.PassAsync(TimeSpan.FromMinutes(5)),
+        });
+        await app.PassAsync(TimeSpan.FromMilliseconds(1));
+        Assert.Equal([app.Rotation.Current!.FilePath!], app.Desktop.Applied);
+        Assert.Null(app.Rotation.Problem);
     }
 
     [Fact]
@@ -346,7 +442,7 @@ public class RotationTests
 
         await app.Rotation.SetMixAsync(s => s.Categories = [Mountains, Water]);
         Assert.Equal(Water, app.Rotation.Current?.Category);
-        Assert.Empty(app.Desktop.Applied);
+        Assert.Single(app.Desktop.Applied);
     }
 
     [Fact]
@@ -354,7 +450,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
         app.Settings.Categories = [Space];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var current = app.CurrentId;
 
         await app.Rotation.SetMixAsync(s => s.Categories = [Water]);
@@ -369,7 +465,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
         app.Settings.Categories = [Space];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.PauseAsync();
         app.DropReadyPhotos();
         var release = new TaskCompletionSource();
@@ -387,7 +483,7 @@ public class RotationTests
     public async Task WhatLoadsInTheBackground_KeepsNobodyWaiting_EvenIfItIsNextInLine()
     {
         await using var app = new TestApp(new FakeSource("fast", 200, Space, Water), new FakeSource("slow", 200, Water) { Kind = SourceKind.LibraryOfCongress });
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 8; i++)
         {
             await app.Rotation.SetMixAsync(s => s.Categories = [Space]);
@@ -417,20 +513,10 @@ public class RotationTests
     }
 
     [Fact]
-    public async Task APreviewFromACategoryThatIsTurnedOff_IsReplaced()
-    {
-        await using var app = new TestApp(new FakeSource("a", 40, Space, Water));
-        await app.LaunchAsync();
-        await app.Rotation.SetMixAsync(s => s.Categories = [Water]);
-        Assert.Equal(Water, app.Rotation.Current!.Category);
-        Assert.Empty(app.Desktop.Applied);
-    }
-
-    [Fact]
     public async Task ChangingTheBackgroundInWindows_Pauses_SurvivesARestart_AndIsKeptOnResume()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.DesktopChangedAsync();
         Assert.Equal(PauseReason.None, app.Rotation.Pause);
 
@@ -464,7 +550,7 @@ public class RotationTests
     public async Task ABackgroundChangedWithoutNotice_IsFoundBeforeTheNextChange_AndAtStartup(bool restarts)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Desktop.Path = "";
         await (restarts ? app.LaunchAsync() : app.PassAsync(HalfHour));
         Assert.Equal(PauseReason.DesktopChanged, app.Rotation.Pause);
@@ -477,7 +563,7 @@ public class RotationTests
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         app.Desktop.SwitchTo(1);
         app.Desktop.SwitchTo(0);
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // Back and forth, with a change on each.
         foreach (var desktop in new[] { 1, 0, 1 })
@@ -500,7 +586,7 @@ public class RotationTests
     public async Task AfterResuming_TheUsersBackgroundStays_WhileTheyVisitOtherVirtualDesktops()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Desktop.SwitchTo(1);
         await app.PassAsync(HalfHour);
         app.Desktop.Path = @"C:\Users\me\Pictures\dog.jpg";
@@ -523,7 +609,7 @@ public class RotationTests
     public async Task APhotoOnAnotherVirtualDesktop_IsNotDeleted()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var left = app.Rotation.Current!.FilePath!;
         app.Desktop.SwitchTo(1);
         for (var i = 0; i < 15; i++)
@@ -539,7 +625,7 @@ public class RotationTests
     public async Task WhenWindowsRefusesAPhoto_TheOldOneStaysAndTheReasonIsShown()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var current = app.CurrentId;
         app.Desktop.Failure = new UnauthorizedAccessException("policy");
 
@@ -556,7 +642,7 @@ public class RotationTests
     public async Task TheLockScreen_GetsThePhotosToo_UnlessTheUserDoesNotWantThat()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(HalfHour);
         await app.LaunchAsync();
         await app.PassAsync(HalfHour);
@@ -584,7 +670,7 @@ public class RotationTests
     public async Task TheLockScreen_GetsThePhotoRightAfterAnUpdate_IfItIsOnTheDesktop(PauseReason pause, int count)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Store.State.Pause = pause;
         app.Store.SaveState();
 
@@ -599,27 +685,13 @@ public class RotationTests
         Assert.True(app.Rotation.UsesLockScreen);
     }
 
-    [Fact]
-    public async Task TheLockScreen_WaitsForTheStart()
-    {
-        await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAsync();
-        await app.Rotation.NextAsync();
-        await app.Rotation.Filling;
-        Assert.Empty(app.Desktop.OnLockScreen);
-
-        await app.Rotation.StartAsync();
-        await app.Rotation.Filling;
-        Assert.Equal(app.Desktop.Applied, app.Desktop.OnLockScreen);
-    }
-
     [Theory]
     [InlineData("file:///C:/theirs.jpg")]
     [InlineData(null)]
     public async Task AnotherLockScreenChosenInWindows_Stays(string? theirs)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         app.Desktop.LockScreen = theirs;
         await app.PassAsync(HalfHour);
@@ -635,7 +707,7 @@ public class RotationTests
     public async Task ALockScreenThatCannotBeChanged_IsLeftAlone_AndTheDesktopGoesOn(bool hasSlideshow)
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.UseLockScreenAsync(false);
         app.Desktop.OnLockScreen.Clear();
         app.Desktop.HasSlideshow = hasSlideshow;
@@ -654,7 +726,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         app.Desktop.HasSlideshow = true;
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(HalfHour);
         Assert.Single(app.Desktop.OnLockScreen);
         Assert.False(app.Rotation.UsesLockScreen);
@@ -665,7 +737,7 @@ public class RotationTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
         app.Desktop.LockScreenFailure = new COMException();
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Desktop.LockScreenFailure = null;
         await app.PassAsync(HalfHour);
         app.Desktop.LockScreenFailure = new COMException();
@@ -680,7 +752,7 @@ public class RotationTests
     public async Task TheLockScreen_SwitchedOffWhileWindowsIsBusyWithIt_IsLeftAlone()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Desktop.OnLockScreen.Clear();
         var busy = new TaskCompletionSource();
         app.Desktop.LockScreenHold = busy.Task;
@@ -699,7 +771,7 @@ public class RotationTests
     public async Task ChangingTheInterval_StartsANewCountdown()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(TimeSpan.FromMinutes(10));
         await app.Rotation.SetIntervalAsync(60);
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(1), app.Rotation.NextChange);
@@ -710,7 +782,7 @@ public class RotationTests
     public async Task ASmallCategory_KeepsItsShare_OnceAllItsPhotosWereShown()
     {
         await using var app = new TestApp(new FakeSource("a", 40, Space), new FakeSource("b", 3, Water));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         var water = 0;
         for (var i = 0; i < 30; i++)
         {
@@ -727,7 +799,7 @@ public class RotationTests
         var source = new FakeSource("a", 8, Water);
         await using var app = new TestApp(source);
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         List<string> shown = [app.CurrentId!];
         for (var i = 0; i < 15; i++)
         {

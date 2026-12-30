@@ -9,7 +9,7 @@ A Windows 11 app that puts a new photo on your desktop every so often: nebulas, 
 ## Install
 
 1. Get the installer from the [latest release](https://github.com/aherrick/AndyScape/releases/latest): `win-x64` for most PCs, `win-arm64` for ARM ones. Everything is in it, so there's no .NET to install first. Windows may warn that it isn't signed: choose **More info**, then **Run anyway**.
-2. AndyScape opens with a photo to look at. Your desktop and lock screen stay as they are until you choose **Start rotation**.
+2. AndyScape starts right away: the first photo goes on your desktop and lock screen, and a new one follows every 30 minutes. It also starts with Windows from then on. If you don't want that, or your lock screen to change, switch it off in the window.
 3. Pick your photo mix, add folders of your own photos and choose how often to change: from every 15 minutes to daily. If you like, switch on **Dark photos at night**.
 
 Closing the window doesn't end AndyScape: it stays in the tray until you choose **Exit AndyScape**. Click its icon for the photo's story, **Next photo** and **Pause**, or double-click it for the window. Right-click it for a menu that also has **Photo sources**, **Don’t show this photo again**, **Start with Windows**, **Check for updates** and **Exit AndyScape**, and says which version you have. Windows 11 keeps new icons behind the **^** arrow on the taskbar: drag it out of there to have it in sight.
@@ -62,7 +62,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 
 Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, which ones you've seen lately and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
 
-Updating or uninstalling the app leaves that folder alone. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
+That folder stays when you update or uninstall the app. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
 
 ## Build and release
 

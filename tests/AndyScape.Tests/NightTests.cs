@@ -19,7 +19,7 @@ public class NightTests
     public async Task AtNight_OnlyDarkPhotosAreShown_AndOfTheOthersOnlySmallCopiesAreLoaded()
     {
         await using var app = CreateApp();
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 9; i++)
         {
             Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
@@ -37,7 +37,7 @@ public class NightTests
     {
         await using var app = CreateApp(hour);
         app.Settings.DarkAtNight = isOn;
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(HalfHour);
         Assert.Equal((4, 0), (app.Internet.Downloads, app.Internet.SmallDownloads));
     }
@@ -79,7 +79,7 @@ public class NightTests
     {
         await using var app = CreateApp();
         app.Settings.DarkAtNight = false;
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         while (app.Store.State.Upcoming is not [{ Brightness: IsLight }, { Brightness: IsDark }])
         {
             await app.Rotation.NextAsync();
@@ -114,7 +114,7 @@ public class NightTests
     {
         await using var app = CreateApp(source: allAreDark ? [new FakeSource("a", 100, Water) { Brightness = _ => IsDark }] : []);
         app.Settings.DarkAtNight = false;
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.DropReadyPhotos();
         Task? choice = null;
         app.Internet.Answer = _ =>
@@ -143,19 +143,7 @@ public class NightTests
         answer.SetResult();
         await Task.WhenAll(launch, choice).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Null(app.Rotation.Problem);
-        Assert.Equal((0, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
-    }
-
-    [Fact]
-    public async Task APreview_IsReplacedToo()
-    {
-        await using var app = CreateApp();
-        app.Settings.DarkAtNight = false;
-        await app.LaunchAsync();
-        app.Store.State.Current = app.Rotation.Current! with { Brightness = IsLight };
-        await app.Rotation.SetDarkAtNightAsync(true);
-        Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
-        Assert.Empty(app.Desktop.Applied);
+        Assert.Equal((1, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
     }
 
     [Fact]
@@ -166,7 +154,7 @@ public class NightTests
 
         // 10 in the morning.
         app.Clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time"));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(24 * 60);
 
         // Switched on, the next change doesn't wait until tomorrow.
@@ -207,7 +195,7 @@ public class NightTests
     {
         await using var app = CreateApp(18, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
         app.Clock.Advance(new TimeSpan(0, 59, 40));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Internet.Hold = new TaskCompletionSource().Task;
         await app.Rotation.NextAsync();
         await TestApp.Until(() => app.Internet.Held > 0);
@@ -224,7 +212,7 @@ public class NightTests
     {
         await using var app = CreateApp(18, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
         app.Clock.Advance(new TimeSpan(0, 59, 50));
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.DropReadyPhotos();
         var answer = new TaskCompletionSource();
         app.Internet.Hold = answer.Task;
@@ -247,7 +235,7 @@ public class NightTests
         await using var app = CreateApp();
         app.Clock.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("Eastern Standard Time"));
         app.Clock.SetUtcNow(DateTimeOffset.Parse(evening, CultureInfo.InvariantCulture).ToUniversalTime());
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(24 * 60);
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(hours), app.Rotation.NextChange);
         await app.PassAsync(TimeSpan.FromHours(hours));
@@ -260,7 +248,7 @@ public class NightTests
     public async Task PhotosForTheNight_DoNotStayForTheDay_HoweverRarelyTheyChange(int hours)
     {
         await using var app = CreateApp(15);
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(hours * 60);
 
         // From 3 PM on, for four days.
@@ -287,7 +275,7 @@ public class NightTests
     public async Task ANightThatFellMeanwhile_IsNoticed(bool restarts)
     {
         await using var app = CreateApp(15);
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(24 * 60);
 
         // The PC slept from 3 PM to 9 PM.
@@ -304,7 +292,7 @@ public class NightTests
     public async Task InAnotherTimeZone_NightFallsByTheClocksThere(int zone, int hours, int photos)
     {
         await using var app = CreateApp(15, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(24 * 60);
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(4), app.Rotation.NextChange);
 
@@ -320,7 +308,7 @@ public class NightTests
     {
         int[] all = [70, 50, 60];
         await using var app = CreateApp(source: new FakeSource("a", 3, Water) { Brightness = i => all[i] });
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         foreach (var brightness in new[] { 50, 60, 70, 50 })
         {
             Assert.Equal(brightness, app.Rotation.Current!.Brightness);
@@ -337,7 +325,7 @@ public class NightTests
     public async Task ARareOne_IsFoundAmongMany()
     {
         await using var app = CreateApp(source: new FakeSource("a", 60, Water) { Brightness = i => i < 58 ? IsLight : IsDark });
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 4 && app.Rotation.Current!.Brightness != IsDark; i++)
         {
             await app.Rotation.NextAsync();
@@ -366,7 +354,7 @@ public class NightTests
         var light = Enumerable.Range(0, sources).Select(i => new FakeSource($"light{i}", 100, category) { Brightness = _ => IsLight });
         await using var app = CreateApp(source: [.. light, new FakeSource("dark", 100, NightSky) { Brightness = _ => IsDark }]);
         app.Settings.Categories = [Tropical, NightSky];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 10; i++)
         {
             var before = app.Internet.SmallDownloads;
@@ -388,7 +376,7 @@ public class NightTests
             asked.Add(url.AbsolutePath);
             return url.AbsolutePath.StartsWith("/small/") ? new HttpResponseMessage(HttpStatusCode.NotFound) : null;
         };
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 3; i++)
         {
             Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
@@ -409,7 +397,7 @@ public class NightTests
             asked.Add(url.AbsolutePath);
             return url.AbsolutePath is "/a-Water-0.jpg" or "/a-Water-1.jpg" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(upright) } : null;
         };
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         Assert.Equal((1, IsLight), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
         Assert.Equal(asked.Count, asked.Distinct().Count());
     }
@@ -426,7 +414,7 @@ public class NightTests
 
         app.Settings.Categories = [];
         app.Settings.Folders = [new(folder)];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 7; i++)
         {
             await app.PassAsync(HalfHour);
@@ -463,7 +451,7 @@ public class NightTests
         app.Store.History.Add(LocalPhotos.IdFor(whole));
         app.Settings.Categories = [];
         app.Settings.Folders = [new(folder)];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         Assert.Equal(whole, app.Desktop.Path);
         Assert.Null(app.Rotation.Problem);
     }
@@ -551,7 +539,7 @@ public class NightTests
     {
         var app = CreateApp();
         app.Settings.DarkAtNight = false;
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         app.Store.State.Current = app.Rotation.Current! with { Brightness = IsLight };
         return app;
     }

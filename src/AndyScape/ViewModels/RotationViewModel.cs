@@ -4,6 +4,7 @@ using AndyScape.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.UI.Dispatching;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace AndyScape.ViewModels;
@@ -17,12 +18,12 @@ public sealed record Choice(string Text, string Name, string Glyph, IAsyncRelayC
 /// </summary>
 public sealed partial class RotationViewModel : ObservableObject
 {
+    private const string Refused = "Windows didn’t accept the photo";
+
     private readonly RotationService _rotation;
     private readonly int _imageWidth;
     private readonly DispatcherQueue _dispatcher = DispatcherQueue.GetForCurrentThread();
-    private readonly Choice _start;
     private readonly Choice _next;
-    private readonly Choice _nextPreview;
     private readonly Choice _tryAgain;
     private readonly Choice _pauseRotation;
     private readonly Choice _resume;
@@ -42,9 +43,7 @@ public sealed partial class RotationViewModel : ObservableObject
     {
         _rotation = rotation;
         _imageWidth = imageWidth;
-        _start = new("Start rotation", "Start rotation", "\uE768", StartCommand);
         _next = new("Next photo", "Next photo", "\uE893", NextCommand);
-        _nextPreview = new("Next preview", "Next preview", "\uE893", NextCommand);
         _tryAgain = new("Try again", "Try again", "\uE72C", NextCommand);
         _pauseRotation = new("Pause", "Pause rotation", "\uE769", PauseCommand);
         _resume = new("Resume", "Resume rotation", "\uE768", ResumeCommand);
@@ -55,26 +54,23 @@ public sealed partial class RotationViewModel : ObservableObject
 
     public bool HasImage => Image is not null;
 
-    public bool IsStarted { get; private set; }
-
-    public bool IsPreview => !IsStarted && _photo is not null;
-
     public bool IsLoading => _isBusy && _photo is null;
 
     /// <summary>The user chose another background in Windows, so that's what is shown.</summary>
-    public bool IsTheirs => IsStarted && _pause == PauseReason.DesktopChanged;
+    public bool IsTheirs => _pause == PauseReason.DesktopChanged;
 
     /// <summary>The photo of ours that's showing, or null when it's another background.</summary>
     public Photo? Photo => IsTheirs ? null : _photo;
 
     public bool HasPhoto => Photo is not null;
 
-    public string Title => IsTheirs ? "Rotation paused" : _photo?.Title ?? (_isBusy ? "" : "Couldn’t load a photo");
+    public string Title => IsTheirs ? "Rotation paused" : _photo?.Title ?? (_isBusy ? "" : _problem == Trouble.WindowsRefused ? Refused : "Couldn’t load a photo");
 
     /// <summary>Whom to credit, or what happened when there's no photo of ours to credit anyone for.</summary>
     public string Credit => IsTheirs ? "You changed the background in Windows. We’ll keep your choice until you resume."
         : _photo is not null ? CreditFor(_photo)
         : _isBusy ? ""
+        : _problem == Trouble.WindowsRefused ? "If your organization manages this PC, it may not allow another background."
         : Network.IsOnline ? "The photo sources didn’t answer. Try again in a moment." : "Check your internet connection, then try again.";
 
     public string Description => IsTheirs ? "" : _photo?.Description ?? "";
@@ -95,27 +91,30 @@ public sealed partial class RotationViewModel : ObservableObject
     public bool HasLicense => License is not null;
 
     /// <summary>All is well: photos change on time.</summary>
-    public bool IsRotating => IsStarted && _pause == PauseReason.None && _problem is null;
+    public bool IsRotating => _pause == PauseReason.None && _problem is null;
 
-    public bool IsWaiting => IsStarted && !IsRotating;
+    public bool IsWaiting => !IsRotating;
 
-    public string Status => _isBusy ? IsStarted ? "Changing…" : "Finding a photo…"
+    public string Status => _isBusy ? _photo is null ? "Finding a photo…" : "Changing…"
         : _problem is { } problem ? _nextChange is { } retry ? $"{Explain(problem)} · Retrying {When(retry)}" : Explain(problem)
-        : !IsStarted ? _photo is null ? "" : "Your desktop hasn’t changed."
         : _pause != PauseReason.None ? "Automatic changes paused"
         : _nextChange is { } next ? $"Next change {When(next)}" : "";
 
-    public Choice Main => IsTheirs ? _resumeRotation
-        : IsStarted ? _next
-        : _photo is null && !_isBusy ? _tryAgain : _start;
+    public Choice First => IsTheirs ? _resumeRotation : _photo is null && !_isBusy ? _tryAgain : _next;
 
-    public Choice? Other => IsTheirs || (!IsStarted && _photo is null) ? null
-        : !IsStarted ? _nextPreview
-        : _pause == PauseReason.None ? _pauseRotation : _resume;
+    public Choice? Second => IsTheirs || _photo is null ? null : IsPaused ? _resume : _pauseRotation;
 
-    public bool HasOther => Other is not null;
+    public bool HasSecond => Second is not null;
 
-    private bool CanStart => _photo is not null && !_isBusy;
+    /// <summary>
+    /// One of the two stands out: Resume while the rotation is paused, or else the first. They keep their places, so that a
+    /// second click on Pause never lands on Next photo.
+    /// </summary>
+    public Style FirstStyle => ButtonStyle(!IsPaused);
+
+    public Style SecondStyle => ButtonStyle(IsPaused);
+
+    private bool IsPaused => _pause == PauseReason.User;
 
     private bool CanChange => !_isBusy;
 
@@ -155,14 +154,12 @@ public sealed partial class RotationViewModel : ObservableObject
             return;
         }
 
-        IsStarted = _rotation.Started;
         _photo = _rotation.Current;
         _pause = _rotation.Pause;
         _nextChange = _rotation.NextChange;
         _problem = _rotation.Problem;
         _isBusy = _rotation.IsBusy;
         OnPropertyChanged(string.Empty);
-        StartCommand.NotifyCanExecuteChanged();
         NextCommand.NotifyCanExecuteChanged();
         HideCommand.NotifyCanExecuteChanged();
         OpenSourceCommand.NotifyCanExecuteChanged();
@@ -184,9 +181,6 @@ public sealed partial class RotationViewModel : ObservableObject
             OnPropertyChanged(nameof(HasImage));
         }
     }
-
-    [RelayCommand(CanExecute = nameof(CanStart))]
-    private Task StartAsync() => Work.Run(_rotation.StartAsync);
 
     [RelayCommand(CanExecute = nameof(CanChange))]
     private Task NextAsync() => Work.Run(_rotation.NextAsync);
@@ -224,13 +218,15 @@ public sealed partial class RotationViewModel : ObservableObject
         return string.Join(" · ", new[] { photo.Credit, source, photo.Location, photo.License }.Where(part => !string.IsNullOrWhiteSpace(part)));
     }
 
+    private static Style ButtonStyle(bool standsOut) => (Style)Application.Current.Resources[standsOut ? "AccentButtonStyle" : "DefaultButtonStyle"];
+
     private static string When(DateTimeOffset time)
     {
         var local = time.ToLocalTime();
         return local.Date > DateTime.Today ? $"tomorrow at {local:t}" : $"at {local:t}";
     }
 
-    private string Explain(Trouble problem) => problem == Trouble.WindowsRefused ? "Windows didn’t accept the photo"
+    private string Explain(Trouble problem) => problem == Trouble.WindowsRefused ? Refused
         : _rotation.Settings.Categories.Count == 0 ? "No photos found in your folders"
         : Network.IsOnline ? "Couldn’t load a photo" : "Offline";
 }

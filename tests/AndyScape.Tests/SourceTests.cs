@@ -68,7 +68,6 @@ public class SourceTests
             Directory.Delete(Path.Combine(app.Folder, "data", "Cache", "Sources"), recursive: true);
         }
 
-        await app.Rotation.StartAsync();
         for (var i = 0; i < 6; i++)
         {
             await app.Rotation.NextAsync();
@@ -83,7 +82,7 @@ public class SourceTests
         var mine = new FakeSource("mine", 40, "Castles");
         app.Sources.Add(mine);
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         Assert.Equal([Water], app.Lists.Categories);
         await app.Rotation.SetMixAsync(s => (s.OwnSources, s.Categories) = ([.. mine.All], [Water, "Castles"]));
 
@@ -130,7 +129,7 @@ public class SourceTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Water, Cities, Earth));
         app.Settings.Categories = [Water, Cities, Earth];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         List<string?> shown = [app.Rotation.Current!.Category];
         for (var i = 0; i < 12; i++)
         {
@@ -165,7 +164,7 @@ public class SourceTests
     {
         await using var app = new TestApp(new FakeSource("fast", 80, Water), new FakeSource("slow", 80, Water) { Kind = SourceKind.LibraryOfCongress });
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         HashSet<string> waiting = [];
         for (var i = 0; i < 15; i++)
         {
@@ -194,7 +193,7 @@ public class SourceTests
         var mine = new FakeSource("mine", 40, Water);
         app.Sources.Add(mine);
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.SetMixAsync(s =>
         {
             s.OwnSources = [.. mine.All];

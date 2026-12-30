@@ -155,10 +155,10 @@ public sealed partial class TrayService : IDisposable
         yield return Item("Open AndyScape", _open);
         yield return Item("Photo sources", _openSources);
         yield return new PopupMenuSeparator();
-        yield return Item(_rotation.Main.Name, _rotation.Main.Command);
-        if (_rotation.Other is { } other)
+        yield return Item(_rotation.First.Name, _rotation.First.Command);
+        if (_rotation.Second is { } second)
         {
-            yield return Item(other.Name, other.Command);
+            yield return Item(second.Name, second.Command);
         }
 
         yield return Item(_rotation.SourceName, _rotation.OpenSourceCommand);

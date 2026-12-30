@@ -44,7 +44,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        var folder = _dryRun ? Path.Combine(Path.GetTempPath(), "AndyScape-dry-run") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AndyScape");
+        var folder = _dryRun ? Path.Combine(Path.GetTempPath(), "AndyScape-dry-run") : Program.Folder;
         Log.Open(folder);
         var store = new SettingsService(folder);
         var http = Web.CreateClient();

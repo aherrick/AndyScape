@@ -247,7 +247,7 @@ public sealed class ImageCacheService
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // In use, perhaps by a preview. The next cleanup gets it.
+            // In use, perhaps in the window. The next cleanup gets it.
         }
     }
 }

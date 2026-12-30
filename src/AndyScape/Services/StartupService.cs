@@ -7,14 +7,18 @@ namespace AndyScape.Services;
 /// Whether Windows starts AndyScape at sign-in: a value under this user's Run key, so it needs no administrator. After
 /// the exe moves, turn it off and on again.
 /// </summary>
+/// <param name="dryRun">Changes nothing in Windows.</param>
 public sealed class StartupService(bool dryRun)
 {
+    // Left with the settings when AndyScape is uninstalled while this is on.
+    private const string Note = "starts-with-windows";
+
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string Name = "AndyScape";
 
     // Where Task Manager and Settings note that the user switched an app off there. An odd first byte means off.
     private const string ApprovedKey = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    private bool _dryRunValue;
+    private bool _dryRunValue = true;
 
     /// <summary>Raised after AndyScape tried to change it, in the window or in the tray menu.</summary>
     public event Action? Changed;
@@ -45,12 +49,39 @@ public sealed class StartupService(bool dryRun)
         }
     }
 
-    /// <summary>Takes this copy out again, when it's uninstalled.</summary>
-    public void Forget()
+    /// <summary>
+    /// Called by the installer. A new copy starts with Windows. The installer can also replace a copy that's there, and then
+    /// this stays as the user left it.
+    /// </summary>
+    /// <param name="folder">Where the settings are, or would be.</param>
+    public void Install(string folder)
     {
+        var note = Path.Combine(folder, Note);
+        var isBack = File.Exists(note);
+        if (isBack || !Directory.Exists(folder))
+        {
+            TrySet(true);
+        }
+
+        if (isBack)
+        {
+            File.Delete(note);
+        }
+    }
+
+    /// <summary>Takes this copy out again, when it's uninstalled. The settings stay, and with them whether this was on.</summary>
+    /// <param name="folder">Where the settings are.</param>
+    public void Uninstall(string folder)
+    {
+        var wasOn = IsOn;
         if (IsOurs)
         {
             TrySet(false);
+        }
+
+        if (wasOn && Directory.Exists(folder))
+        {
+            File.WriteAllText(Path.Combine(folder, Note), "");
         }
     }
 

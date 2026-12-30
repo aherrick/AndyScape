@@ -76,22 +76,6 @@
                         Foreground="White"
                         IsActive="{x:Bind Rotation.IsLoading, Mode=OneWay}" />
 
-                    <StackPanel
-                        Margin="14,10"
-                        Padding="11,5,12,6"
-                        HorizontalAlignment="Left"
-                        VerticalAlignment="Top"
-                        Background="#B3101820"
-                        BorderBrush="#40FFFFFF"
-                        BorderThickness="1"
-                        CornerRadius="14"
-                        Orientation="Horizontal"
-                        Spacing="8"
-                        Visibility="{x:Bind Rotation.IsPreview, Mode=OneWay}">
-                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="#8FD3FF" />
-                        <TextBlock FontSize="12" Foreground="White" Text="Preview" />
-                    </StackPanel>
-
                     <Grid Margin="18,0,18,15" VerticalAlignment="Bottom" ColumnDefinitions="*,Auto" ColumnSpacing="16">
                         <StackPanel VerticalAlignment="Bottom" Spacing="3">
                             <TextBlock
@@ -155,23 +139,24 @@
                         <Button
                             Height="35"
                             Padding="16,0"
-                            AutomationProperties.Name="{x:Bind Rotation.Main.Name, Mode=OneWay}"
-                            Command="{x:Bind Rotation.Main.Command, Mode=OneWay}"
-                            Style="{ThemeResource AccentButtonStyle}">
+                            AutomationProperties.Name="{x:Bind Rotation.First.Name, Mode=OneWay}"
+                            Command="{x:Bind Rotation.First.Command, Mode=OneWay}"
+                            Style="{x:Bind Rotation.FirstStyle, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Main.Glyph, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Rotation.Main.Text, Mode=OneWay}" />
+                                <FontIcon FontSize="14" Glyph="{x:Bind Rotation.First.Glyph, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Rotation.First.Text, Mode=OneWay}" />
                             </StackPanel>
                         </Button>
                         <Button
                             Height="35"
                             Padding="16,0"
-                            AutomationProperties.Name="{x:Bind Rotation.Other.Name, Mode=OneWay}"
-                            Command="{x:Bind Rotation.Other.Command, Mode=OneWay}"
-                            Visibility="{x:Bind Rotation.HasOther, Mode=OneWay}">
+                            AutomationProperties.Name="{x:Bind Rotation.Second.Name, Mode=OneWay}"
+                            Command="{x:Bind Rotation.Second.Command, Mode=OneWay}"
+                            Style="{x:Bind Rotation.SecondStyle, Mode=OneWay}"
+                            Visibility="{x:Bind Rotation.HasSecond, Mode=OneWay}">
                             <StackPanel Orientation="Horizontal" Spacing="10">
-                                <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Other.Glyph, Mode=OneWay}" />
-                                <TextBlock Text="{x:Bind Rotation.Other.Text, Mode=OneWay}" />
+                                <FontIcon FontSize="14" Glyph="{x:Bind Rotation.Second.Glyph, Mode=OneWay}" />
+                                <TextBlock Text="{x:Bind Rotation.Second.Text, Mode=OneWay}" />
                             </StackPanel>
                         </Button>
                     </StackPanel>

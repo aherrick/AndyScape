@@ -72,13 +72,6 @@ internal sealed class TestApp : IAsyncDisposable
         await Rotation.Filling;
     }
 
-    public async Task LaunchAndStartAsync()
-    {
-        await LaunchAsync();
-        await Rotation.StartAsync();
-        await Rotation.Filling;
-    }
-
     /// <summary>Lets time pass, then waits for whatever that set off.</summary>
     public async Task PassAsync(TimeSpan time)
     {
@@ -241,6 +234,9 @@ internal sealed class FakeDesktop : IWallpaperService
 
     public Exception? Failure { get; set; }
 
+    /// <summary>Windows can't say what's on the desktop, as while Explorer starts.</summary>
+    public bool IsSilent { get; set; }
+
     /// <summary>What's on the lock screen, or null for Spotlight or a slideshow.</summary>
     public string? LockScreen { get; set; }
 
@@ -262,9 +258,9 @@ internal sealed class FakeDesktop : IWallpaperService
         remove { }
     }
 
-    public IReadOnlyList<string> GetPaths() => [Path];
+    public IReadOnlyList<string>? GetPaths() => IsSilent ? null : [Path];
 
-    public IReadOnlyList<string> GetAllPaths() => [.. _paths];
+    public IReadOnlyList<string> GetAllPaths() => IsSilent ? [] : [.. _paths];
 
     /// <summary>Brings another virtual desktop to the front. A new one starts with a copy of the background.</summary>
     public void SwitchTo(int desktop)

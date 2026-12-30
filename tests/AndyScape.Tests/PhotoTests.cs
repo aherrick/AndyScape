@@ -19,7 +19,7 @@ public class PhotoTests
         var before = files.Select(f => (File.GetLastWriteTimeUtc(f), new FileInfo(f).Length)).ToArray();
         app.Settings.Categories = [];
         app.Settings.Folders = [new(Path.GetDirectoryName(files[0])!)];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 8; i++)
         {
             await app.PassAsync(TimeSpan.FromMinutes(30));
@@ -39,7 +39,7 @@ public class PhotoTests
         var files = await AddPhotosAsync(app, "Trip", "only.jpg");
         app.Settings.Categories = [];
         app.Settings.Folders = [new(Path.GetDirectoryName(files[0])!)];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.PassAsync(TimeSpan.FromMinutes(30));
         Assert.Single(app.Desktop.Applied);
         Assert.Null(app.Rotation.Problem);
@@ -53,7 +53,7 @@ public class PhotoTests
         var files = await AddPhotosAsync(app, "mine", "one.jpg", "two.jpg");
         app.Settings.Categories = [];
         app.Settings.Folders = [new PhotoFolder(Path.Combine(app.Folder, "mine"))];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         var first = app.Rotation.Current!;
         await app.Rotation.HideAsync(first);
@@ -91,7 +91,7 @@ public class PhotoTests
         File.Copy(Path.Combine(AppContext.BaseDirectory, "iphone.heic"), file);
         app.Settings.Categories = [];
         app.Settings.Folders = [new(folder)];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
 
         // Windows 11 comes with the codec for them, but GitHub's Windows Server doesn't.
         if (await OpensAsync(file))
@@ -142,7 +142,7 @@ public class PhotoTests
     {
         await using var app = new TestApp(new FakeSource("a", 40, Water));
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 14; i++)
         {
             await app.Rotation.NextAsync();
@@ -223,7 +223,7 @@ public class PhotoTests
             asked.Add(url.AbsolutePath);
             return asked.Count % 3 == 0 ? null : new HttpResponseMessage { Content = new ByteArrayContent(square) };
         };
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         await app.Rotation.NextAsync();
         await app.Rotation.Filling;
         Assert.Null(app.Rotation.Problem);
@@ -254,7 +254,7 @@ public class PhotoTests
         var busy = new FakeSource("busy", 40, Water) { Failure = new SourceException("429", TimeSpan.FromHours(2)) };
         await using var app = new TestApp(busy, new FakeSource("b", 100, Water));
         app.Settings.Categories = [Water];
-        await app.LaunchAndStartAsync();
+        await app.LaunchAsync();
         for (var i = 0; i < 3 || busy.Requests == 0; i++)
         {
             await app.Rotation.NextAsync();
