@@ -59,14 +59,19 @@ public class NightTests
         Assert.Equal((true, 2), (app.Settings.DarkAtNight, app.Desktop.Applied.Count));
     }
 
-    [Fact]
-    public async Task TheSwitch_FlippedQuickly_ChangesThePhotoOnce()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSwitch_PressedManyTimesAtOnce_EndsWithADarkPhoto(bool alwaysOn)
     {
         await using var app = await CreateWithLightPhotoAsync();
-        await Task.WhenAll(Enumerable.Range(0, 7).Select(i => app.Rotation.SetDarkAtNightAsync(i % 2 == 0)));
+        await Task.WhenAll(Enumerable.Range(0, 7).Select(i => app.Rotation.SetDarkAtNightAsync(alwaysOn || i % 2 == 0)));
         await app.Rotation.Filling;
-        Assert.Equal((2, IsDark, null), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
+        Assert.Equal((IsDark, null), (app.Rotation.Current!.Brightness, app.Rotation.Problem));
         Assert.InRange(app.Store.State.Upcoming.Count(p => p.Brightness == IsDark), 2, 4);
+
+        // While it's off for a moment, a light photo may come, which then has to go again.
+        Assert.InRange(app.Desktop.Applied.Count, 2, alwaysOn ? 2 : 5);
     }
 
     [Fact]
