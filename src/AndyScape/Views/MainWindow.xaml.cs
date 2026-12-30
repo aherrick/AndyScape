@@ -14,9 +14,16 @@ namespace AndyScape.Views;
 public sealed partial class MainWindow : Window
 {
     private const int StartWidth = 700;
-    private const int StartHeight = 816;
+
+    // The title bar, the line that Windows draws above it, and room for what gets rounded.
+    private const int BarHeight = 32 + 1 + Rounding;
+    private const int Rounding = 2;
 
     private readonly Func<SourcesViewModel> _openSources;
+
+    // What the window got from here, in pixels, and the scale of the display at that time.
+    private SizeInt32 _ownSize;
+    private double _ownScale;
 
     public MainWindow(RotationViewModel rotation, SettingsViewModel settings, Updates updates, Func<SourcesViewModel> openSources)
     {
@@ -32,7 +39,10 @@ public sealed partial class MainWindow : Window
         // Otherwise its buttons stay black when Windows turns dark while AndyScape is running.
         AppWindow.TitleBar.PreferredTheme = TitleBarTheme.UseDefaultAppMode;
         AppWindow.Closing += OnClosing;
-        SetStartSize();
+
+        // Without its content, there's nothing to measure yet.
+        Bindings.Update();
+        Fit();
     }
 
     public RotationViewModel Rotation { get; }
@@ -40,6 +50,15 @@ public sealed partial class MainWindow : Window
     public SettingsViewModel Settings { get; }
 
     public Updates Updates { get; }
+
+    private nint Handle => WinRT.Interop.WindowNative.GetWindowHandle(this);
+
+    private double Scale => GetDpiForWindow(Handle) / 96.0;
+
+    /// <summary>What Windows counts as part of the window, though nobody sees it.</summary>
+    private SizeInt32 Border => new(AppWindow.Size.Width - AppWindow.ClientSize.Width, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+
+    private double HeightWithoutPhoto => HomePanel.DesiredSize.Height - Photo.DesiredSize.Height;
 
     /// <summary>Brings the window to the front, at the photo sources if that's what was asked for.</summary>
     public void Open(bool atSources)
@@ -57,8 +76,11 @@ public sealed partial class MainWindow : Window
         }
 
         AppWindow.Show();
+
+        // Not before: if the display's scale changed while the window was closed, Windows only says so now.
+        Fit();
         Activate();
-        SetForegroundWindow(WinRT.Interop.WindowNative.GetWindowHandle(this));
+        SetForegroundWindow(Handle);
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -121,22 +143,76 @@ public sealed partial class MainWindow : Window
 
     private void OnBackgroundSettings(object sender, RoutedEventArgs e) => Work.OpenBackgroundSettings();
 
-    /// <summary>In the middle of the display, and no larger than there's room for.</summary>
-    private void SetStartSize()
-    {
-        var scale = GetDpiForWindow(WinRT.Interop.WindowNative.GetWindowHandle(this)) / 96.0;
-        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Primary).WorkArea;
-        var width = Math.Min((int)(StartWidth * scale), area.Width);
-        var height = Math.Min((int)(StartHeight * scale), area.Height);
+    private void OnHomeSizeChanged(object sender, SizeChangedEventArgs e) => FitPhoto();
 
-        // Windows counts an invisible border as part of the window.
-        width += AppWindow.Size.Width - AppWindow.ClientSize.Width;
-        height += AppWindow.Size.Height - AppWindow.ClientSize.Height;
-        AppWindow.MoveAndResize(new RectInt32(area.X + ((area.Width - width) / 2), area.Y + ((area.Height - height) / 2), width, height));
-        if (AppWindow.Presenter is OverlappedPresenter presenter)
+    // Not at once: when the display's scale changes, the window itself is only about to follow.
+    private void OnHomePanelSizeChanged(object sender, SizeChangedEventArgs e) => DispatcherQueue.TryEnqueue(Fit);
+
+    private void Fit()
+    {
+        FitWindow();
+        FitPhoto();
+    }
+
+    /// <summary>
+    /// Keeps the window as tall as the main page, which grows with every folder and with more categories. At first it's in the
+    /// middle of the display. Once the user has given it another size, that one stays.
+    /// </summary>
+    private void FitWindow()
+    {
+        // There's no window anymore once the app is exiting.
+        if (AppWindow is not { Presenter: OverlappedPresenter { State: OverlappedPresenterState.Restored } presenter, ClientSize: var size })
         {
-            presenter.PreferredMinimumWidth = Math.Min((int)(480 * scale), width);
-            presenter.PreferredMinimumHeight = Math.Min((int)(400 * scale), height);
+            return;
+        }
+
+        var area = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
+        var isNew = _ownScale == 0;
+        var isOwn = isNew || HasOwnSize(size, presenter, area);
+        presenter.PreferredMinimumWidth = Math.Min((int)(480 * Scale), area.Width);
+        presenter.PreferredMinimumHeight = Math.Min((int)(400 * Scale), area.Height);
+        if (!isOwn)
+        {
+            return;
+        }
+
+        var width = Math.Min((int)(StartWidth * Scale), area.Width);
+        HomePanel.Measure(new(width / Scale, double.PositiveInfinity));
+        var height = Math.Min((int)Math.Ceiling((BarHeight + HeightWithoutPhoto + Photo.MaxHeight) * Scale), area.Height);
+        if (Scale == _ownScale && width == _ownSize.Width && Math.Abs(height - _ownSize.Height) <= Rounding * Scale)
+        {
+            return;
+        }
+
+        _ownSize = new(width, height);
+        _ownScale = Scale;
+        var x = isNew ? area.X + ((area.Width - width - Border.Width) / 2) : AppWindow.Position.X;
+        var y = isNew ? area.Y + ((area.Height - height) / 2) : Math.Min(AppWindow.Position.Y, area.Y + area.Height - height);
+        AppWindow.MoveAndResize(new RectInt32(x, y, width + Border.Width, height + Border.Height));
+    }
+
+    /// <summary>Whether it's still the size the window got from here, or what Windows made of that for another display.</summary>
+    private bool HasOwnSize(SizeInt32 size, OverlappedPresenter presenter, RectInt32 area)
+    {
+        return IsOwn(size.Width, _ownSize.Width, (presenter.PreferredMinimumWidth ?? 0) - Border.Width, area.Width)
+            && IsOwn(size.Height, _ownSize.Height, (presenter.PreferredMinimumHeight ?? 0) - Border.Height, area.Height);
+
+        // Windows keeps to the scale and to the minimum the window had, and it may keep to the room there is. None of that to the pixel.
+        bool IsOwn(int now, int own, int minimum, int room)
+        {
+            var change = Scale / _ownScale;
+            var expected = Math.Max(own * change, minimum);
+            var few = change == 1 && expected <= room ? 1 : 6 * Scale;
+            return now <= expected + few && now >= Math.Min(expected, room) - few;
+        }
+    }
+
+    /// <summary>In a window that's too low for everything, the photo makes room before the page has to scroll.</summary>
+    private void FitPhoto()
+    {
+        if (AppWindow is { ClientSize.Height: > 0 and var height })
+        {
+            Photo.Height = Math.Max(0, (height / Scale) - BarHeight - HeightWithoutPhoto);
         }
     }
 

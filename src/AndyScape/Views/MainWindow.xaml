@@ -37,11 +37,24 @@
         </TitleBar>
 
         <ContentPresenter x:Name="Page" Grid.Row="1" />
-        <ScrollViewer x:Name="Home" Grid.Row="1">
-            <StackPanel MaxWidth="780" Padding="22,6,22,14">
+        <ScrollViewer x:Name="Home" Grid.Row="1" SizeChanged="OnHomeSizeChanged">
+            <StackPanel
+                x:Name="HomePanel"
+                MaxWidth="780"
+                Padding="22,6,22,8"
+                VerticalAlignment="Top"
+                SizeChanged="OnHomePanelSizeChanged">
 
-                <!-- The photo. Its background is dark in every theme, since the words on it are white. -->
-                <Grid Height="253" Background="#1B2530" CornerRadius="8">
+                <!--
+                    The photo. Its background is dark in every theme, since the words on it are white.
+                    On a small display, it's only as high as the rest of the page allows.
+                -->
+                <Grid
+                    x:Name="Photo"
+                    MinHeight="100"
+                    MaxHeight="253"
+                    Background="#1B2530"
+                    CornerRadius="8">
                     <Image
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
@@ -64,7 +77,7 @@
                         IsActive="{x:Bind Rotation.IsLoading, Mode=OneWay}" />
 
                     <StackPanel
-                        Margin="16,14"
+                        Margin="14,10"
                         Padding="11,5,12,6"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Top"
@@ -197,12 +210,13 @@
                 </Grid>
                 <ItemsRepeater ItemsSource="{x:Bind Settings.Tiles}">
                     <ItemsRepeater.Layout>
+                        <!-- Four in a row, with a little to spare: at some scales, rounding would leave room for only three. -->
                         <UniformGridLayout
                             ItemsStretch="Fill"
                             MaximumRowsOrColumns="4"
                             MinColumnSpacing="8"
-                            MinItemHeight="42"
-                            MinItemWidth="156"
+                            MinItemHeight="40"
+                            MinItemWidth="154"
                             MinRowSpacing="8" />
                     </ItemsRepeater.Layout>
                     <ItemsRepeater.ItemTemplate>
@@ -231,7 +245,7 @@
                     BorderThickness="1"
                     CornerRadius="5">
                     <StackPanel>
-                        <Grid Height="52" Padding="16,0,15,0" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                        <Grid MinHeight="48" Padding="16,3,15,3" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
                             <FontIcon FontSize="16" Glyph="&#xE8B7;" />
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="My photos" />
                             <Button
@@ -289,8 +303,8 @@
                         </ItemsControl>
 
                         <Grid
-                            Height="52"
-                            Padding="16,0,15,0"
+                            MinHeight="48"
+                            Padding="16,3,15,3"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
                             ColumnDefinitions="Auto,*,Auto"
@@ -299,7 +313,7 @@
                             <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="Change wallpaper every" />
                             <ComboBox
                                 Grid.Column="2"
-                                Width="143"
+                                MinWidth="143"
                                 VerticalAlignment="Center"
                                 AutomationProperties.Name="Change wallpaper every"
                                 FontSize="13"
@@ -308,8 +322,8 @@
                         </Grid>
 
                         <Grid
-                            Height="52"
-                            Padding="16,0,15,0"
+                            MinHeight="48"
+                            Padding="16,3,15,3"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
                             ColumnDefinitions="Auto,*,Auto,Auto"
@@ -341,8 +355,8 @@
                         </Grid>
 
                         <Grid
-                            Height="52"
-                            Padding="16,0,15,0"
+                            MinHeight="48"
+                            Padding="16,3,15,3"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
                             ColumnDefinitions="Auto,*,Auto,Auto"
@@ -366,8 +380,8 @@
                         </Grid>
 
                         <Grid
-                            Height="52"
-                            Padding="16,0,15,0"
+                            MinHeight="48"
+                            Padding="16,3,15,3"
                             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
                             BorderThickness="0,1,0,0"
                             ColumnDefinitions="Auto,*,Auto,Auto"
@@ -396,7 +410,7 @@
                     </StackPanel>
                 </Border>
 
-                <Grid Margin="0,8,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <Grid Margin="0,4,0,0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <TextBlock
                         VerticalAlignment="Center"
                         FontSize="13"
