@@ -18,6 +18,7 @@ public sealed partial class LocalPhotos : IDisposable
 {
     private const FileAttributes OnlineOnly = FileAttributes.Offline | (FileAttributes)0x00400000; // recall on data access
     private const int Tries = 12;
+    private const string Prefix = "own:";
     private static readonly TimeSpan Settle = TimeSpan.FromSeconds(2);
 
     private readonly Lock _gate = new();
@@ -134,7 +135,9 @@ public sealed partial class LocalPhotos : IDisposable
         }
     }
 
-    public static string IdFor(string file) => "own:" + file.ToLowerInvariant();
+    public static string IdFor(string file) => Prefix + file.ToLowerInvariant();
+
+    public static bool IsOwn(string id) => id.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>The photo's own details, from the information cameras store in the file.</summary>
     public static async Task<Photo?> ReadAsync(string file)

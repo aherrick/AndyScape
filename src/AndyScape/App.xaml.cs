@@ -54,7 +54,7 @@ public partial class App : Application
         _startup = new StartupService(_dryRun);
         _sources = new SourceLists(store.Settings, ShippedSources.All, providers, Path.Combine(folder, "Cache", "Sources"), TimeProvider.System);
         var picker = new PhotoPicker(store.Settings, _sources, _own);
-        var cache = new ImageCacheService(http, Path.Combine(folder, "Cache", "Images"));
+        var cache = new ImageCacheService(http, store);
         _checker = new SourceChecker(_sources, cache);
         _wallpaper = _dryRun ? new DryRunWallpaper() : new WallpaperService();
         _history = new PhotoHistory(store, TimeProvider.System);

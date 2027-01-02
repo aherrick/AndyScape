@@ -175,7 +175,7 @@ public class PhotoTests
             "not secure" => new HttpResponseMessage { Content = new ByteArrayContent(good), RequestMessage = new(HttpMethod.Get, "http://example.com/a.jpg") },
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         };
-        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Images);
+        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Store);
         var photo = new Photo { Id = "a:1", Source = "a", Category = Space, Title = "A photo", ImageUrl = "https://pd.w.org/1.jpg" };
         Assert.Null(await cache.DownloadAsync(photo, TestContext.Current.CancellationToken));
         Assert.Empty(Directory.GetFiles(app.Images));
@@ -192,7 +192,7 @@ public class PhotoTests
         await using var app = new TestApp();
         var stored = await Jpeg.CreateAsync(width, height, orientation: orientation);
         app.Internet.Answer = _ => new HttpResponseMessage { Content = new ByteArrayContent(stored) };
-        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Images);
+        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Store);
         var photo = new Photo { Id = "a:1", Source = "a", Category = Space, Title = "A photo", ImageUrl = "https://pd.w.org/1.jpg" };
         var ready = await cache.DownloadAsync(photo, TestContext.Current.CancellationToken);
         Assert.Equal(fits ? "1920 x 1080" : "", ready is null ? "" : $"{ready.Width} x {ready.Height}");
@@ -237,7 +237,7 @@ public class PhotoTests
         await using var app = new TestApp();
         var original = await Jpeg.CreateAsync(1920, 1080, credit: "ESA/Hubble & NASA, J. LeeAcknowledgement: M. Zamani");
         app.Internet.Answer = url => url.AbsolutePath == "/original.jpg" ? new HttpResponseMessage { Content = new ByteArrayContent(original) } : new HttpResponseMessage(HttpStatusCode.NotFound);
-        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Images);
+        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Store);
         var photo = new Photo { Id = "esa/hubble:heic1509a", Source = "ESA/Hubble", Category = Space, Title = "Westerlund 2", ImageUrl = "https://pd.w.org/copy.jpg", OtherImageUrl = "https://pd.w.org/original.jpg" };
         for (var i = 0; i < 2; i++)
         {
@@ -280,6 +280,24 @@ public class PhotoTests
         var store = new SettingsService(Path.Combine(app.Folder, "data"));
         Assert.Equal(30, store.Settings.IntervalMinutes);
         Assert.True(File.Exists(file + ".bad"));
+    }
+
+    [Fact]
+    public async Task HowBrightPhotosAre_IsKept_UpToALimit_ButNotOfTheUsersOwn()
+    {
+        await using var app = new TestApp();
+        app.Store.Brightness["a:1"] = 20;
+        app.Store.Brightness[LocalPhotos.IdFor(@"C:\Trip\night.jpg")] = 10;
+        app.Store.SaveBrightness();
+        Assert.Equal([new("a:1", 20)], new SettingsService(app.Store.Folder).Brightness);
+
+        for (var i = 0; i < SettingsService.MaxMeasured; i++)
+        {
+            app.Store.Brightness[$"b:{i}"] = 60;
+        }
+
+        app.Store.SaveBrightness();
+        Assert.Equal(SettingsService.MaxMeasured, new SettingsService(app.Store.Folder).Brightness.Count);
     }
 
     [Fact]

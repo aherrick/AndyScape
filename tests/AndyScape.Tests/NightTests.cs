@@ -461,7 +461,54 @@ public class NightTests
         Assert.Equal((90, 1), (app.Internet.SmallDownloads, app.Desktop.Applied.Count));
     }
 
-    /// <summary>In time, every dark one was shown. All that's new is too light, and after a restart that isn't known yet.</summary>
+    [Fact]
+    public async Task EachPhotoIsMeasuredOnlyOnce_HoweverOftenTheAppStarts()
+    {
+        await using var app = CreateApp(source: new FakeSource("a", 100, Water) { Brightness = i => i < 4 ? IsDark : IsLight });
+        app.Store.SaveSettings();
+        List<string> measured = [];
+        app.Internet.Answer = url =>
+        {
+            if (url.AbsolutePath.StartsWith("/small/"))
+            {
+                measured.Add(url.AbsolutePath);
+            }
+
+            return null;
+        };
+        for (var i = 0; i < 6; i++)
+        {
+            await app.LaunchAsync();
+            await app.PassAsync(HalfHour);
+        }
+
+        // By then all are known, so the dark ones come without a search.
+        Assert.Equal((100, 100), (measured.Count, measured.Distinct().Count()));
+        Assert.Equal((IsDark, null), (app.Rotation.Current!.Brightness, app.Rotation.Problem));
+    }
+
+    [Fact]
+    public async Task TheUsersOwnPhotos_MayChangeUntilTheNextStart()
+    {
+        await using var app = CreateApp();
+        var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "Trip")).FullName;
+        async Task WriteAsync(string name, int brightness) =>
+            await File.WriteAllBytesAsync(Path.Combine(folder, name), await Jpeg.PlainAsync(brightness), TestContext.Current.CancellationToken);
+        await WriteAsync("first.jpg", IsDark);
+        await WriteAsync("second.jpg", IsLight);
+        app.Settings.Categories = [];
+        app.Settings.Folders = [new(folder)];
+        app.Store.SaveSettings();
+        await app.LaunchAsync();
+        Assert.Equal("first.jpg", Path.GetFileName(app.Desktop.Path));
+
+        await WriteAsync("second.jpg", IsDark);
+        await app.LaunchAsync();
+        await app.Rotation.NextAsync();
+        Assert.Equal("second.jpg", Path.GetFileName(app.Desktop.Path));
+    }
+
+    /// <summary>In time, every dark one was shown. All that's new is too light, which isn't known yet.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -18,12 +18,13 @@ public sealed class ImageCacheService
     private readonly HttpClient _http;
     private readonly string _folder;
     private readonly ConcurrentDictionary<string, bool> _unusable = [];
-    private readonly ConcurrentDictionary<string, int> _brightness = [];
+    private readonly ConcurrentDictionary<string, int> _brightness;
 
-    public ImageCacheService(HttpClient http, string folder)
+    public ImageCacheService(HttpClient http, SettingsService store)
     {
         _http = http;
-        _folder = Directory.CreateDirectory(folder).FullName;
+        _folder = Directory.CreateDirectory(Path.Combine(store.Folder, "Cache", "Images")).FullName;
+        _brightness = store.Brightness;
         foreach (var unfinished in Directory.EnumerateFiles(_folder, "*.part"))
         {
             Delete(unfinished);

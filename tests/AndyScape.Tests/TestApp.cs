@@ -68,7 +68,7 @@ internal sealed class TestApp : IAsyncDisposable
         Lists = new SourceLists(Store.Settings, _shipped, [.. Enum.GetValues<SourceKind>().Select(kind => new FakeProvider(Sources, kind))], Path.Combine(Folder, "data", "Cache", "Sources"), Clock);
         Picker = new PhotoPicker(Store.Settings, Lists, own);
         History = new PhotoHistory(Store, Clock);
-        Rotation = new RotationService(Store, Picker, new ImageCacheService(http, Images), own, History, Desktop, Clock);
+        Rotation = new RotationService(Store, Picker, new ImageCacheService(http, Store), own, History, Desktop, Clock);
         _runs.Add(Rotation);
         _folders.Add(own);
         await Rotation.InitializeAsync();

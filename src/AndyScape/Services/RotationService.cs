@@ -544,6 +544,7 @@ public sealed class RotationService : IDisposable
                 photo = await InTimeAsync(isAwaited ? TimeSpan.FromSeconds(15) : TimeSpan.FromMinutes(5), FindEarlierAsync, stop);
             }
 
+            _store.SaveBrightness();
             return photo is null ? null : photo with { IsForNight = wantsDark };
         }
         catch (OperationCanceledException)

@@ -551,7 +551,7 @@ public class SourceTests
         public SourceLists Lists => field ??= new(new Settings(), [Known], [Provider], Path.Combine(_folder, "Sources"), TimeProvider.System);
 
         public Task<(PhotoSource? Source, string? Problem)> RunAsync(string text) =>
-            new SourceChecker(Lists, new ImageCacheService(new HttpClient(Internet), Path.Combine(_folder, "Images"))).CheckAsync(Nature, kind, text, TestContext.Current.CancellationToken);
+            new SourceChecker(Lists, new ImageCacheService(new HttpClient(Internet), new SettingsService(_folder))).CheckAsync(Nature, kind, text, TestContext.Current.CancellationToken);
 
         public void Dispose() => Directory.Delete(_folder, recursive: true);
     }
