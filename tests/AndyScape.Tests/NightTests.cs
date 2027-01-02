@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Runtime.InteropServices.WindowsRuntime;
 using AndyScape.Models;
+using AndyScape.Providers;
 using AndyScape.Services;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -14,6 +15,7 @@ public class NightTests
 {
     private const int IsDark = 20, IsLight = 60;
     private static readonly TimeSpan HalfHour = TimeSpan.FromMinutes(30);
+    private static readonly string Backup = NasaProvider.DarkPhoto.Id;
 
     [Fact]
     public async Task AtNight_OnlyDarkPhotosAreShown_AndOfTheOthersOnlySmallCopiesAreLoaded()
@@ -257,24 +259,25 @@ public class NightTests
     [Fact]
     public async Task WhenNightFalls_WhatLoadsInTheBackgroundMakesWay()
     {
-        await using var app = CreateApp(18, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
+        await using var app = CreateApp(18);
         app.Clock.Advance(new TimeSpan(0, 59, 40));
         await app.LaunchAsync();
         app.Internet.Hold = new TaskCompletionSource().Task;
         await app.Rotation.NextAsync();
         await TestApp.Until(() => app.Internet.Held > 0);
 
-        // Dark ones are wanted from 7 PM on. There are none, so it takes the closest.
+        // Dark ones are wanted from 7 PM on, and none is ready.
+        app.DropReadyPhotos();
         app.Internet.Hold = Task.CompletedTask;
         app.Clock.Advance(TimeSpan.FromSeconds(20));
         await TestApp.Until(() => app.Desktop.Applied.Count == 3 && !app.Rotation.IsBusy);
-        Assert.True(app.Rotation.Current!.IsForNight);
+        Assert.Equal(IsDark, app.Rotation.Current!.Brightness);
     }
 
     [Fact]
     public async Task APhotoThatArrivesAfterNightfall_HasToBeRightForTheNight()
     {
-        await using var app = CreateApp(18, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
+        await using var app = CreateApp(18, LightAndDark);
         app.Clock.Advance(new TimeSpan(0, 59, 50));
         await app.LaunchAsync();
         app.DropReadyPhotos();
@@ -282,13 +285,14 @@ public class NightTests
         app.Internet.Hold = answer.Task;
         var next = app.Rotation.NextAsync();
         await TestApp.Until(() => app.Internet.Held == 1);
+        app.Settings.Categories = [Water, NightSky];
         app.Clock.Advance(TimeSpan.FromSeconds(20));
         app.Internet.Hold = Task.CompletedTask;
         answer.SetResult();
         await next;
 
-        // There are no dark ones, but it looked for them.
-        Assert.Equal((2, true), (app.Desktop.Applied.Count, app.Rotation.Current!.IsForNight));
+        // The one that was loading is light, so it looked for another.
+        Assert.Equal((2, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
     }
 
     [Theory]
@@ -355,9 +359,10 @@ public class NightTests
     [InlineData(8, 8, 2)]
     public async Task InAnotherTimeZone_NightFallsByTheClocksThere(int zone, int hours, int photos)
     {
-        await using var app = CreateApp(15, new FakeSource("a", 80, Water) { Brightness = _ => IsLight });
+        await using var app = CreateApp(15, LightAndDark);
         await app.LaunchAsync();
         await app.Rotation.SetIntervalAsync(24 * 60);
+        app.Settings.Categories = [Water, NightSky];
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromHours(4), app.Rotation.NextChange);
 
         // It was 3 PM. There it's 5 PM, or 11 PM and time for a dark one. Windows says so more than once.
@@ -368,21 +373,66 @@ public class NightTests
     }
 
     [Fact]
-    public async Task WhenNoneIsDark_TheDarkestComesFirst()
+    public async Task WhenNoneIsDark_TheOneThatComesWithTheAppShows_UntilThereIsAnother()
     {
-        int[] all = [70, 50, 60];
-        await using var app = CreateApp(source: new FakeSource("a", 3, Water) { Brightness = i => all[i] });
+        int[] all = [70, 25, 29];
+        await using var app = CreateApp(21, new FakeSource("a", 3, Water) { Brightness = i => all[i] }, new FakeSource("b", 3, NightSky) { Brightness = _ => IsDark });
+        app.Settings.DarkAtNight = false;
         await app.LaunchAsync();
-        foreach (var brightness in new[] { 50, 60, 70, 50 })
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: true);
+        await app.Rotation.Filling;
+        Assert.InRange(app.Rotation.Current!.Brightness!.Value, 0, 10);
+        Assert.StartsWith(app.Images, app.Desktop.Path);
+        foreach (var minutes in new[] { 5, 15, 30 })
         {
-            Assert.Equal(brightness, app.Rotation.Current!.Brightness);
-            Assert.Null(app.Rotation.Problem);
+            Assert.Equal((Backup, 2, Trouble.NoDarkPhoto), (app.CurrentId, app.Desktop.Applied.Count, app.Rotation.Problem));
+            Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(minutes), app.Rotation.NextChange);
+            await app.PassAsync(TimeSpan.FromMinutes(minutes));
+        }
 
-            // It's as good as it gets, so it stays for its time.
-            await app.Rotation.WakeAsync();
-            Assert.Equal(brightness, app.Rotation.Current!.Brightness);
+        await app.Rotation.SetMixAsync(s => s.Categories = [Water, NightSky]);
+        await app.PassAsync(HalfHour);
+        Assert.Equal((3, IsDark, null), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    [Fact]
+    public async Task WhenNoneIsDark_AndAnyWillDoAgain_AllIsWell()
+    {
+        await using var app = CreateApp(21, new FakeSource("a", 3, Water) { Brightness = _ => IsLight });
+        app.Settings.DarkAtNight = false;
+        await app.LaunchAsync();
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+        Assert.Equal((Backup, Trouble.NoDarkPhoto), (app.CurrentId, app.Rotation.Problem));
+
+        await app.Rotation.SetDarkAsync(atNight: false, byDay: false);
+        Assert.Equal((Backup, null), (app.CurrentId, app.Rotation.Problem));
+        Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+    }
+
+    /// <summary>What was shown last comes last. With many categories, the tries must not run out before that.</summary>
+    [Fact]
+    public async Task TheOnlyDarkCategory_GetsItsTurn_RightAfterItWasShown()
+    {
+        string[] light = [Mountains, Water, Cities, Nature, Tropical, Earth, "Castles"];
+        await using var app = CreateApp(21, [.. new[] { "a", "b" }.Select(name => new FakeSource(name, 100, light) { Brightness = _ => IsLight }), new FakeSource("dark", 100, Space) { Brightness = _ => IsDark }]);
+        app.Settings.Categories = [.. light, Space];
+        await app.LaunchAsync();
+        for (var i = 0; i < 6; i++)
+        {
+            Assert.Equal((i + 1, IsDark, null), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
             await app.PassAsync(HalfHour);
         }
+    }
+
+    [Fact]
+    public async Task LightPhotosMadeReadyByAnEarlierVersion_DoNotCome()
+    {
+        await using var app = CreateApp();
+        await app.LaunchAsync();
+        app.Store.State.Upcoming = [.. app.Store.State.Upcoming.Select(p => p with { Brightness = 29, IsForNight = true })];
+        await app.Rotation.NextAsync();
+        Assert.Equal((2, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
     }
 
     [Fact]
@@ -390,7 +440,7 @@ public class NightTests
     {
         await using var app = CreateApp(source: new FakeSource("a", 60, Water) { Brightness = i => i < 58 ? IsLight : IsDark });
         await app.LaunchAsync();
-        for (var i = 0; i < 4 && app.Rotation.Current!.Brightness != IsDark; i++)
+        for (var i = 0; i < 4 && app.Rotation.Current?.Brightness != IsDark; i++)
         {
             await app.Rotation.NextAsync();
             await app.Rotation.Filling;
@@ -400,13 +450,48 @@ public class NightTests
     }
 
     [Fact]
-    public async Task ForEachPhoto_ThirtyOthersAreTried()
+    public async Task WhenNoneIsDark_ThirtyAreTriedAtATime()
     {
         await using var app = CreateApp(source: new FakeSource("a", 100, Water) { Brightness = _ => IsLight });
 
-        // One to show and two that wait.
+        // First for the change, then to have one ready for the next.
         await app.LaunchAsync();
-        Assert.Equal(3 * 30, app.Internet.SmallDownloads);
+        Assert.Equal((60, Backup), (app.Internet.SmallDownloads, app.CurrentId));
+        await app.PassAsync(TimeSpan.FromMinutes(5));
+        Assert.Equal((90, 1), (app.Internet.SmallDownloads, app.Desktop.Applied.Count));
+    }
+
+    /// <summary>In time, every dark one was shown. All that's new is too light, and after a restart that isn't known yet.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenNoNewOneIsDark_EarlierOnesComeAgain_TheOldestFirst(bool isDown)
+    {
+        await using var app = await CreateWithAllDarkOnesShownAsync();
+        string[] shown = [.. app.History.Photos.Reverse().Select(s => s.Photo.Id)];
+        Assert.Equal(5, shown.Length);
+        app.Internet.Answer = url => isDown && url.AbsolutePath.Contains("light") ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : null;
+        await app.LaunchAsync();
+        for (var i = 0; i < 12; i++)
+        {
+            await app.PassAsync(HalfHour);
+            Assert.Equal((shown[i % 5], IsDark, null), (app.CurrentId, app.Rotation.Current!.Brightness, app.Rotation.Problem));
+        }
+    }
+
+    [Fact]
+    public async Task WhenNewOnesTakeTooLong_AnEarlierOneComesAgain()
+    {
+        await using var app = await CreateWithAllDarkOnesShownAsync();
+        await app.LaunchAsync();
+        app.DropReadyPhotos();
+        app.Internet.IsHeld = url => url.AbsolutePath.Contains("light");
+        app.Internet.Hold = new TaskCompletionSource().Task;
+        var next = app.Rotation.NextAsync();
+        await TestApp.Until(() => app.Internet.Held > 0);
+        app.Clock.Advance(TimeSpan.FromSeconds(45));
+        await next.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.Equal((6, IsDark, null), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
     }
 
     /// <summary>One category of two has no dark ones, or one source of two.</summary>
@@ -453,7 +538,7 @@ public class NightTests
     [Fact]
     public async Task APhotoOfTheWrongShape_IsLoadedOnlyOnce()
     {
-        await using var app = CreateApp(source: new FakeSource("a", 6, Water) { Brightness = i => i < 2 ? IsDark : IsLight });
+        await using var app = CreateApp(source: new FakeSource("a", 6, Water) { Brightness = i => i < 3 ? IsDark : IsLight });
         var upright = await Jpeg.CreateAsync(1080, 1920);
         List<string> asked = [];
         app.Internet.Answer = url =>
@@ -462,7 +547,7 @@ public class NightTests
             return url.AbsolutePath is "/a-Water-0.jpg" or "/a-Water-1.jpg" ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(upright) } : null;
         };
         await app.LaunchAsync();
-        Assert.Equal((1, IsLight), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
+        Assert.Equal((1, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
         Assert.Equal(asked.Count, asked.Distinct().Count());
     }
 
@@ -498,7 +583,10 @@ public class NightTests
         await using var app = CreateApp();
         app.Settings.DarkAtNight = isOn;
         var folder = Directory.CreateDirectory(Path.Combine(app.Folder, "Trip")).FullName;
-        var picture = await PngAsync((x, y) => (x * 255 / 1920 ^ y, x * 255 / 1920 ^ y, x * 255 / 1920 ^ y));
+
+        // Blue counts for little, so without the other colors it's dark.
+        var others = isOn ? 0 : 1;
+        var picture = await PngAsync((x, y) => ((x * 255 / 1920 ^ y) * others, (x * 255 / 1920 ^ y) * others, x * 255 / 1920 ^ y));
         var whole = Path.Combine(folder, "whole.png");
         await File.WriteAllBytesAsync(whole, picture, TestContext.Current.CancellationToken);
 
@@ -551,20 +639,102 @@ public class NightTests
         Assert.Equal((2, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
     }
 
-    [Fact]
-    public async Task Offline_ThePhotoStaysUntilThereIsADarkOne()
+    [Theory]
+    [InlineData("there's no photo yet")]
+    [InlineData("the one showing is too light")]
+    [InlineData("the time is up for a light one that was brought back")]
+    [InlineData("the time is up for a background of their own")]
+    public async Task Offline_TheOneThatComesWithTheAppShows_UntilThereIsAnother(string when)
     {
-        await using var app = await CreateWithLightPhotoAsync();
-        app.DropReadyPhotos();
+        var isFirst = when.Contains("no photo");
+        await using var app = isFirst ? CreateApp() : await CreateWithLightPhotoAsync();
         app.Internet.IsDown = true;
-        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
-        Assert.Equal((1, Trouble.NoPhoto), (app.Desktop.Applied.Count, app.Rotation.Problem));
+        if (isFirst)
+        {
+            await app.LaunchAsync();
+        }
+        else if (when.Contains("showing"))
+        {
+            app.DropReadyPhotos();
+            await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+        }
+        else
+        {
+            if (when.Contains("brought back"))
+            {
+                app.Store.State.Current = app.Rotation.Current! with { IsForNight = true };
+            }
+            else
+            {
+                app.Desktop.Path = @"C:\Users\me\Pictures\beach.jpg";
+                await app.Rotation.DesktopChangedAsync();
+                await app.Rotation.ResumeAsync();
+            }
+
+            app.DropReadyPhotos();
+            await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+            Assert.Single(app.Desktop.Applied);
+            await app.PassAsync(HalfHour);
+        }
+
+        await app.Rotation.Filling;
+        var count = isFirst ? 1 : 2;
+        Assert.Equal((Backup, count, Trouble.NoDarkPhoto), (app.CurrentId, app.Desktop.Applied.Count, app.Rotation.Problem));
         Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(5), app.Rotation.NextChange);
 
         app.Internet.IsDown = false;
         await app.Rotation.ReconnectedAsync();
         await app.PassAsync(TimeSpan.FromMilliseconds(1));
-        Assert.Equal((2, IsDark), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness));
+        Assert.Equal((count + 1, IsDark, null), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
+    }
+
+    [Fact]
+    public async Task Offline_ADarkPhotoStays_UntilTheUserHidesIt()
+    {
+        await using var app = CreateApp();
+        await app.LaunchAsync();
+        app.DropReadyPhotos();
+        app.Internet.IsDown = true;
+        await app.Rotation.NextAsync();
+        Assert.Equal((1, Trouble.NoDarkPhoto), (app.Desktop.Applied.Count, app.Rotation.Problem));
+
+        // The one that comes with the app can be hidden too, but it stays until there's another.
+        for (var i = 0; i < 2; i++)
+        {
+            await app.Rotation.HideAsync(app.Rotation.Current!);
+            await app.Rotation.Filling;
+            Assert.Equal((Backup, 2, Trouble.NoDarkPhoto), (app.CurrentId, app.Desktop.Applied.Count, app.Rotation.Problem));
+        }
+    }
+
+    [Fact]
+    public async Task OnceHidden_TheOneThatComesWithTheAppStaysAway()
+    {
+        await using var app = await CreateWithLightPhotoAsync();
+        app.DropReadyPhotos();
+        app.Internet.IsDown = true;
+        app.Settings.HiddenPhotos = [NasaProvider.DarkPhoto];
+        await app.Rotation.SetDarkAsync(atNight: true, byDay: false);
+        Assert.Equal((1, IsLight, Trouble.NoDarkPhoto), (app.Desktop.Applied.Count, app.Rotation.Current!.Brightness, app.Rotation.Problem));
+    }
+
+    [Fact]
+    public async Task Offline_TheOneThatComesWithTheAppCanBeBroughtBack()
+    {
+        await using var app = CreateApp();
+        app.Internet.IsDown = true;
+        await app.LaunchAsync();
+        var ours = app.Rotation.Current!;
+        app.Internet.IsDown = false;
+        await app.Rotation.NextAsync();
+        await app.Rotation.Filling;
+        Assert.NotEqual(ours.Id, app.CurrentId);
+
+        // Its copy is among those that are deleted before long.
+        File.Delete(ours.FilePath!);
+        app.Internet.IsDown = true;
+        Assert.True(await app.Rotation.ShowAgainAsync(ours));
+        Assert.Equal((ours.FilePath, true), (app.Desktop.Path, File.Exists(ours.FilePath)));
     }
 
     [Theory]
@@ -579,6 +749,14 @@ public class NightTests
         var picture = await PngAsync((_, _) => (red, green, blue));
         Assert.Equal(brightness, await Brightness.MeasureAsync(await BitmapDecoder.CreateAsync(new MemoryStream(picture).AsRandomAccessStream())));
     }
+
+    /// <summary>The skyline of Denver at noon, loc:2011635036, measures 29 for all its blue sky.</summary>
+    [Theory]
+    [InlineData(24, true)]
+    [InlineData(25, false)]
+    [InlineData(29, false)]
+    [InlineData(null, false)]
+    public void APhotoIsDark_Below25(int? brightness, bool isDark) => Assert.Equal(isDark, Brightness.IsDark(brightness));
 
     private static async Task<byte[]> PngAsync(Func<int, int, (int Red, int Green, int Blue)> color)
     {
@@ -598,6 +776,9 @@ public class NightTests
         return bytes;
     }
 
+    /// <summary>Water has no dark ones and NightSky no others. Only Water is switched on at first.</summary>
+    private static FakeSource[] LightAndDark => [new("light", 80, Water) { Brightness = _ => IsLight }, new("dark", 80, NightSky) { Brightness = _ => IsDark }];
+
     /// <summary>A photo that isn't dark is showing, since any will do so far.</summary>
     private static async Task<TestApp> CreateWithLightPhotoAsync(int hour = 21)
     {
@@ -605,6 +786,22 @@ public class NightTests
         app.Settings.DarkAtNight = false;
         await app.LaunchAsync();
         app.Store.State.Current = app.Rotation.Current! with { Brightness = IsLight };
+        return app;
+    }
+
+    /// <summary>Five dark ones were shown, and a source of 200 light ones was switched on after that.</summary>
+    private static async Task<TestApp> CreateWithAllDarkOnesShownAsync()
+    {
+        var light = new FakeSource("light", 200, Water) { Brightness = _ => IsLight };
+        var app = CreateApp(source: [new FakeSource("dark", 5, Water) { Brightness = _ => IsDark }, light]);
+        app.Settings.SourcesOff = [light.All.Single().Id];
+        await app.LaunchAsync();
+        for (var i = 0; i < 4; i++)
+        {
+            await app.PassAsync(HalfHour);
+        }
+
+        await app.Rotation.SetMixAsync(s => s.SourcesOff = []);
         return app;
     }
 

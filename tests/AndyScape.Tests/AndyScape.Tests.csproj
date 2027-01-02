@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <None Update="iphone.heic" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\src\AndyScape\Assets\dark.jpg" Link="Assets\dark.jpg" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>
 

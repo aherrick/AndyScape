@@ -223,6 +223,8 @@ public sealed partial class RotationViewModel : ObservableObject
     }
 
     private string Explain(Trouble problem) => problem == Trouble.WindowsRefused ? Refused
+        : _rotation.Settings.Categories.Count > 0 && !Network.IsOnline ? "Offline"
+        : problem == Trouble.NoDarkPhoto ? "No new dark photo"
         : _rotation.Settings.Categories.Count == 0 ? "No photos found in your folders"
-        : Network.IsOnline ? "Couldn’t load a photo" : "Offline";
+        : "Couldn’t load a photo";
 }

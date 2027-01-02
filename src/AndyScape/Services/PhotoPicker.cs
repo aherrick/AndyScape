@@ -13,6 +13,9 @@ public sealed class PhotoPicker(Settings settings, SourceLists sources, LocalPho
     private const int PerCategory = 6;
     private const int PerSource = 3;
 
+    /// <summary>How many photos it takes at most until every category has had its turn.</summary>
+    public int Round => PerCategory * (settings.Categories.Count + (own.Any ? 1 : 0));
+
     /// <summary>Whether a photo still belongs in the mix, which may have changed since it was picked.</summary>
     public bool Suits(Photo photo) => settings.HiddenPhotos.All(p => p.Id != photo.Id) && (photo.Category is { } category
         ? settings.Categories.Contains(category) && (photo.SourceId is null || sources.IsOn(photo.SourceId))

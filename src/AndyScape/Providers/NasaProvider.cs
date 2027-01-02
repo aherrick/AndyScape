@@ -21,6 +21,21 @@ public sealed partial class NasaProvider(HttpClient http) : IPhotoProvider
         Height = 1111,
     };
 
+    /// <summary>A dark photo that comes with the app, in Assets, for when only those are wanted and no other can be had.</summary>
+    public static Photo DarkPhoto { get; } = new()
+    {
+        Id = "nasa:iss062e103874",
+        Source = "NASA",
+        Category = PhotoCategory.Earth,
+        Title = "City lights under a starry sky",
+        Credit = "NASA",
+        Description = "The lights of cities where Europe meets Asia, below the glow of the atmosphere. The picture was taken from the International Space Station, 262 miles up, on March 20, 2020.",
+        PageUrl = "https://images.nasa.gov/details/iss062e103874",
+        ImageUrl = "https://images-assets.nasa.gov/image/iss062e103874/iss062e103874~orig.jpg",
+        Width = 3840,
+        Height = 2560,
+    };
+
     public SourceKind Kind => SourceKind.Nasa;
 
     public string PageFor(PhotoSource source) => $"https://images.nasa.gov/search?q={Uri.EscapeDataString(source.Query)}&media=image";

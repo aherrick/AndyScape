@@ -13,6 +13,7 @@ public sealed class ImageCacheService
     private const int MaxFiles = 10;
     private const int HeadSize = 256 * 1024;
     private static readonly TimeSpan DownloadTime = TimeSpan.FromSeconds(60);
+    private static readonly string DarkFile = Path.Combine(AppContext.BaseDirectory, "Assets", "dark.jpg");
 
     private readonly HttpClient _http;
     private readonly string _folder;
@@ -80,7 +81,12 @@ public sealed class ImageCacheService
         try
         {
             var isHere = File.Exists(path);
-            if (!isHere)
+            if (!isHere && photo.Id == NasaProvider.DarkPhoto.Id)
+            {
+                // A copy, since Windows needs the file for as long as it's the background, whatever becomes of the app.
+                File.Copy(DarkFile, part);
+            }
+            else if (!isHere)
             {
                 using var time = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 time.CancelAfter(DownloadTime);
