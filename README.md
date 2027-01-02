@@ -50,8 +50,8 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 
 - AndyScape goes easy on the sites it uses: on its own, it fetches a source's list of photos only when it's that source's turn, and once a day at most. Before its first turn, a source says **Not needed yet**.
 - Missed a good one? **History**, beside **Pause**, has the last 100 photos that were on your desktop. **Set as wallpaper** brings one back, until the next change.
-- Two photos are always ready, so the next changes work offline. After that, AndyScape tries again when the connection is back.
-- **Only dark photos** is set to **Never** at first, so any photo can come at any time. With **At night**, only dark ones come from 7 PM to 7 AM, and any by day, with a new photo at both times. **Always** is for a PC that should stay dark by day too, such as one on a TV. AndyScape goes by how bright a photo is, mostly from a small preview, and not by Windows' own dark mode. It remembers that, so each photo is measured only once. Where few are dark, such as tropical beaches, the same ones come more often. When none can be had, such as without internet, a dark photo stays, and a bright one makes way for one that comes with AndyScape, of city lights under a starry sky. It tries again a few minutes later.
+- Two photos are always ready, so the next changes work offline. After that, the last photos come again, each in turn, until the connection is back.
+- **Only dark photos** is set to **Never** at first, so any photo can come at any time. With **At night**, only dark ones come from 7 PM to 7 AM, and any by day, with a new photo at both times. **Always** is for a PC that should stay dark by day too, such as one on a TV. AndyScape goes by how bright a photo is, mostly from a small preview, and not by Windows' own dark mode. It remembers that, so each photo is measured only once. Where few are dark, such as tropical beaches, the same ones come more often. Without internet, the last dark ones come again. If there are none, a dark photo stays, and a bright one makes way for one that comes with AndyScape, of city lights under a starry sky. It tries again a few minutes later.
 - After sleep, the photo changes once at most, however many changes were missed.
 - When you change the background in Windows yourself, AndyScape pauses and keeps your choice until you resume.
 - Every display gets the same photo, and so does every virtual desktop once you switch to it. How it fits is up to **Windows background settings**.
@@ -61,7 +61,7 @@ AndyScape tries a source out before adding it, and says so if it can't use it. T
 
 ## Your data
 
-Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so, small copies of the last hundred, which ones you've seen lately, how bright each one is and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
+Everything is in `%LOCALAPPDATA%\AndyScape`: the settings, the last ten photos or so and ten more dark ones if you want those, small copies of the last hundred, which ones you've seen lately, how bright each one is and a small log. AndyScape contacts only the photo sources, and GitHub to look for a new version: a minute after it starts, then once a day. It has no telemetry. Your own photos are only read, never changed or sent anywhere.
 
 That folder stays when you update or uninstall the app. To remove everything, choose another background in Windows, uninstall the app and delete the folder.
 

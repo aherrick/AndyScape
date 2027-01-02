@@ -24,6 +24,7 @@ public sealed class RotationService : IDisposable
     private const int Ahead = 2;
     private const int Attempts = 6;
     private const int Tries = 30;
+    private const int DarkOnDisk = 10;
     private static readonly TimeSpan[] Retries = [TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15), TimeSpan.FromMinutes(30)];
 
     private readonly SettingsService _store;
@@ -45,6 +46,9 @@ public sealed class RotationService : IDisposable
     private Task _follow = Task.CompletedTask;
     private ITimer? _timer;
     private int _failures;
+
+    // The last photo that had to come from the internet didn't.
+    private bool _isOffline;
 
     public RotationService(SettingsService store, PhotoPicker picker, ImageCacheService cache, LocalPhotos own, PhotoHistory history, IWallpaperService wallpaper, TimeProvider clock)
     {
@@ -329,6 +333,12 @@ public sealed class RotationService : IDisposable
     private IEnumerable<Photo> InUse => State.Upcoming.Prepend(State.Current).OfType<Photo>();
 
     /// <summary>
+    /// Photos shown before that are still on disk, the latest first. The user's own are left out: they get their turn without
+    /// internet anyway, and a network drive may take long to say that it's gone.
+    /// </summary>
+    private IEnumerable<Photo> OnDisk => _history.Photos.Select(s => s.Photo).Where(p => !p.IsOwn && _picker.Suits(p) && File.Exists(p.FilePath));
+
+    /// <summary>
     /// There's no photo yet, or only dark ones are wanted and the one showing is too light. What the user chose stays until the next
     /// change, however light it is: a photo they brought back, or a background of their own.
     /// </summary>
@@ -366,7 +376,7 @@ public sealed class RotationService : IDisposable
             Problem = null;
             Changed?.Invoke();
             var stop = _work.Token;
-            var photo = await TakeNextAsync(stop);
+            var photo = await TakeNextAsync(stop) ?? await TakeFromDiskAsync(stop);
             var isBackup = photo is null;
             photo ??= await TakeBackupAsync(stop);
 
@@ -484,6 +494,25 @@ public sealed class RotationService : IDisposable
     }
 
     /// <summary>
+    /// When no new photo can be had, such as without internet, those still on disk come again. The one shown longest ago is first, so
+    /// they all get their turn.
+    /// </summary>
+    private async Task<Photo?> TakeFromDiskAsync(CancellationToken stop)
+    {
+        var wantsDark = WantsDark;
+        foreach (var photo in OnDisk.Reverse().Where(p => p.Id != State.Current?.Id && (!wantsDark || Brightness.IsDark(p.Brightness))))
+        {
+            if (await _cache.DownloadAsync(photo, stop) is { } ready)
+            {
+                Log.Write("No new photo could be had, so one that's still on disk comes again.");
+                return ready with { IsForNight = wantsDark };
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The dark photo that comes with the app, in place of one that's too light. Null if a dark one is showing already, which may as
     /// well stay, or if the user hid this one.
     /// </summary>
@@ -589,6 +618,12 @@ public sealed class RotationService : IDisposable
         var (failures, light) = (0, 0);
         await foreach (var candidate in _picker.CandidatesAsync([.. InUse], [.. skip], [.. _store.History], isAwaited, cancellationToken))
         {
+            if (_isOffline && OnDisk.Any(p => p.Id == candidate.Id))
+            {
+                // Those come without internet too, but each in turn. Here, a category with few photos would soon bring one again.
+                continue;
+            }
+
             // The user's own cost nothing to measure. For others that takes a small download, so only if it matters.
             var photo = wantsDark || candidate.IsOwn ? await _cache.MeasureAsync(candidate, cancellationToken) : candidate;
             if (wantsDark && photo is not null && !Brightness.IsDark(photo.Brightness))
@@ -601,12 +636,17 @@ public sealed class RotationService : IDisposable
             }
             else if (photo is not null && await _cache.DownloadAsync(photo, cancellationToken) is { } ready)
             {
+                _isOffline = _isOffline && ready.IsOwn;
                 return ready;
             }
-            else if (!_cache.Unusable.Contains(candidate.Id) && ++failures == Attempts)
+            else if (!_cache.Unusable.Contains(candidate.Id))
             {
                 // A photo of the wrong shape costs a moment. Several real failures mean the internet is the trouble.
-                break;
+                _isOffline = true;
+                if (++failures == Attempts)
+                {
+                    break;
+                }
             }
         }
 
@@ -698,8 +738,11 @@ public sealed class RotationService : IDisposable
             }
         }
 
+        // By evening the latest photos may all be light, so some dark ones are kept for a night without internet.
+        var dark = Settings.DarkAtNight || Settings.DarkByDay ? OnDisk.Where(p => Brightness.IsDark(p.Brightness)).Take(DarkOnDisk) : [];
+
         // A virtual desktop whose photo is gone would turn black the next time Windows starts.
-        _cache.Clean([.. InUse.Select(p => p.FilePath), .. State.Baseline, .. State.AllDesktops]);
+        _cache.Clean([.. InUse.Select(p => p.FilePath), .. State.Baseline, .. State.AllDesktops], dark.Select(p => p.FilePath));
     }
 
     private async Task StopWorkAsync()

@@ -54,8 +54,9 @@ public sealed class ImageCacheService
                 _brightness[photo.Id] = brightness;
                 return photo with { Brightness = brightness };
             }
-            catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+            catch (Exception e)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 Log.Write($"{photo.Id} couldn't be measured: {e.Message}");
                 if (photo.IsOwn)
                 {
@@ -106,8 +107,10 @@ public sealed class ImageCacheService
 
             return ready with { FilePath = path, Brightness = _brightness.GetOrAdd(photo.Id, ready.Brightness!.Value) };
         }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception e)
         {
+            // What's stopped halfway can fail in any way, which says nothing about the photo.
+            cancellationToken.ThrowIfCancellationRequested();
             if (e is InvalidDataException or HttpRequestException { StatusCode: HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Gone })
             {
                 _unusable[photo.Id] = true;
@@ -123,10 +126,12 @@ public sealed class ImageCacheService
     }
 
     /// <summary>Deletes the oldest downloads beyond the ten newest. Only this folder is touched, and never a photo in use.</summary>
-    public void Clean(IEnumerable<string?> inUse)
+    /// <param name="inUse">Files that count toward the ten, but stay however old they are.</param>
+    /// <param name="extra">Files that stay on top of the ten.</param>
+    public void Clean(IEnumerable<string?> inUse, IEnumerable<string?> extra)
     {
         var keep = inUse.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var files = new DirectoryInfo(_folder).GetFiles("*.jpg");
+        var files = new DirectoryInfo(_folder).GetFiles("*.jpg").ExceptBy(extra, f => f.FullName, StringComparer.OrdinalIgnoreCase).ToArray();
         foreach (var file in files.Where(f => !keep.Contains(f.FullName)).OrderBy(f => f.LastWriteTimeUtc).Take(files.Length - MaxFiles))
         {
             Delete(file.FullName);

@@ -73,8 +73,9 @@ public sealed class SourceLists
         {
             return await FetchAsync(source, cancellationToken);
         }
-        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception e)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var failures = _resting.TryGetValue(source.Site, out var rest) ? rest.Failures : 0;
             var wait = Rests[Math.Min(failures, Rests.Length - 1)];
             if (e is SourceException { RetryAfter: { } asked } && asked > wait)

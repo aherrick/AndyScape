@@ -754,6 +754,70 @@ public class NightTests
         }
     }
 
+    /// <summary>After a day of light photos, none of the last ten will do. So ten dark ones are kept on top of those.</summary>
+    [Fact]
+    public async Task ANightOffline_BringsTheDarkPhotosOfTheLastOne_EachInTurn()
+    {
+        await using var app = CreateApp(source: new FakeSource("a", 150, Water) { Brightness = i => i < 16 ? IsDark : IsLight });
+        await app.LaunchAsync();
+        async Task PassUntilAsync(int hour, int brightness)
+        {
+            while (app.Clock.GetLocalNow().Hour != hour)
+            {
+                await app.PassAsync(HalfHour);
+                if (app.Clock.GetLocalNow().Hour != hour)
+                {
+                    Assert.Equal((brightness, null), (app.Rotation.Current!.Brightness, app.Rotation.Problem));
+                }
+            }
+        }
+
+        await PassUntilAsync(7, IsDark);
+        await PassUntilAsync(18, IsLight);
+        Assert.Equal(20, Directory.GetFiles(app.Images).Length);
+        app.Internet.IsDown = true;
+        await PassUntilAsync(19, IsLight);
+
+        var before = app.Desktop.Applied.Count - 1;
+        await PassUntilAsync(7, IsDark);
+        string[] night = [.. app.Desktop.Applied[before..^1]];
+        Assert.Equal((24, 10), (night.Length, night.Distinct().Count()));
+        Assert.Equal(night[..10], night[10..20]);
+
+        // By day, any photo will do again.
+        Assert.Equal(IsLight, app.Rotation.Current!.Brightness);
+    }
+
+    /// <summary>Tropical has a single dark photo. Online it comes whenever it's the category's turn, and it needs no internet.</summary>
+    [Fact]
+    public async Task Offline_ACategoryWithFewDarkPhotos_DoesNotJumpTheQueue()
+    {
+        await using var app = CreateApp(source: [
+            new FakeSource("dark", 60, NightSky) { Brightness = _ => IsDark },
+            new FakeSource("few", 12, Tropical) { Brightness = i => i == 0 ? IsDark : IsLight }]);
+        app.Settings.Categories = [NightSky, Tropical];
+        app.Settings.DarkByDay = true;
+        await app.LaunchAsync();
+        for (var i = 0; i < 16; i++)
+        {
+            await app.PassAsync(HalfHour);
+        }
+
+        // That there's no internet only shows once the search has failed, so what's ready by then still comes.
+        app.Internet.IsDown = true;
+        for (var i = 0; i < 4; i++)
+        {
+            await app.PassAsync(HalfHour);
+        }
+
+        for (var i = 0; i < 24; i++)
+        {
+            var next = app.History.Photos.Select(s => s.Photo).Last(p => File.Exists(p.FilePath));
+            await app.PassAsync(HalfHour);
+            Assert.Equal((next.Id, null), (app.CurrentId, app.Rotation.Problem));
+        }
+    }
+
     [Fact]
     public async Task OnceHidden_TheOneThatComesWithTheAppStaysAway()
     {

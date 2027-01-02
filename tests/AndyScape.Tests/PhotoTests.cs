@@ -283,6 +283,22 @@ public class PhotoTests
     }
 
     [Fact]
+    public async Task APhotoThatFailsJustAsItIsStopped_WasOnlyStopped()
+    {
+        await using var app = new TestApp();
+        using var stop = new CancellationTokenSource();
+        app.Internet.Answer = _ =>
+        {
+            stop.Cancel();
+            return new HttpResponseMessage { RequestMessage = new(HttpMethod.Get, "http://example.com/a.jpg") };
+        };
+        var cache = new ImageCacheService(new HttpClient(app.Internet), app.Store);
+        var photo = new Photo { Id = "a:1", Source = "a", Category = Space, Title = "A photo", ImageUrl = "https://pd.w.org/1.jpg" };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => cache.DownloadAsync(photo, stop.Token));
+        Assert.Empty(cache.Unusable);
+    }
+
+    [Fact]
     public async Task HowBrightPhotosAre_IsKept_UpToALimit_ButNotOfTheUsersOwn()
     {
         await using var app = new TestApp();

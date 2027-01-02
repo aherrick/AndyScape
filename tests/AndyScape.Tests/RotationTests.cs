@@ -204,12 +204,27 @@ public class RotationTests
     }
 
     [Fact]
-    public async Task HidingAPhotoOffline_KeepsItUntilThereIsAnother()
+    public async Task HidingPhotosOffline_BringsThoseStillOnDisk_ButNoneThatIsHidden()
     {
         await using var app = new TestApp(new FakeSource("a", 20, Space));
         await app.LaunchAsync();
         app.Internet.IsDown = true;
         await ShowAsync(app, 2);
+        for (var left = 2; left >= 0; left--)
+        {
+            var hidden = app.Rotation.Current!;
+            await app.Rotation.HideAsync(hidden);
+            Assert.Equal((left == 0, left == 0 ? Trouble.NoPhoto : null), (app.CurrentId == hidden.Id, app.Rotation.Problem));
+        }
+    }
+
+    [Fact]
+    public async Task HidingTheOnlyPhotoOffline_KeepsItUntilThereIsAnother()
+    {
+        await using var app = new TestApp(new FakeSource("a", 20, Space));
+        await app.LaunchAsync();
+        app.DropReadyPhotos();
+        app.Internet.IsDown = true;
 
         var hidden = app.Rotation.Current!;
         await app.Rotation.HideAsync(hidden);
@@ -361,16 +376,41 @@ public class RotationTests
     }
 
     [Fact]
-    public async Task Offline_UsesTheTwoReadyPhotos_ThenKeepsTheDesktopAndRetries()
+    public async Task Offline_TheTwoReadyPhotosCome_ThenThoseStillOnDisk_EachInTurn()
     {
-        var source = new FakeSource("a", 40, Space);
-        await using var app = new TestApp(source);
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
         await app.LaunchAsync();
+        await ShowAsync(app, 11);
         app.Internet.IsDown = true;
+        string[] ready = [.. app.Store.State.Upcoming.Select(p => p.Id)];
+        string[] onDisk = [.. app.History.Photos.Reverse().Select(s => s.Photo).Where(p => File.Exists(p.FilePath)).Select(p => p.Id), .. ready];
+        Assert.Equal((2, 10), (ready.Length, onDisk.Length));
 
+        // The one shown longest ago is always next, and that's true of the two that were ready as well.
+        foreach (var id in ready.Concat(onDisk).Concat(onDisk[..3]))
+        {
+            await app.PassAsync(HalfHour);
+            Assert.Equal((id, null), (app.CurrentId, app.Rotation.Problem));
+            Assert.Equal(app.Clock.GetUtcNow() + HalfHour, app.Rotation.NextChange);
+        }
+
+        // Once it's back, that one stays for its time. Then there are new ones again.
+        string[] shown = [.. app.Store.History];
+        app.Internet.IsDown = false;
+        await app.Rotation.ReconnectedAsync();
+        await app.Rotation.Filling;
+        Assert.Equal(onDisk[2], app.CurrentId);
         await app.PassAsync(HalfHour);
-        await app.PassAsync(HalfHour);
-        Assert.Equal(3, app.Desktop.Applied.Count);
+        Assert.DoesNotContain(app.CurrentId, shown);
+    }
+
+    [Fact]
+    public async Task Offline_WithNothingElseOnDisk_TheDesktopStays_AndTheNextTryComesSoon()
+    {
+        await using var app = new TestApp(new FakeSource("a", 40, Space));
+        await app.LaunchAsync();
+        app.DropReadyPhotos();
+        app.Internet.IsDown = true;
 
         foreach (var minutes in new[] { 5, 15, 30, 30 })
         {
@@ -379,12 +419,11 @@ public class RotationTests
             Assert.Equal(app.Clock.GetUtcNow() + TimeSpan.FromMinutes(minutes), app.Rotation.NextChange);
         }
 
-        Assert.Equal(3, app.Desktop.Applied.Count);
+        Assert.Single(app.Desktop.Applied);
         app.Internet.IsDown = false;
         await app.Rotation.ReconnectedAsync();
         await app.PassAsync(TimeSpan.FromMilliseconds(1));
-        Assert.Equal(4, app.Desktop.Applied.Count);
-        Assert.Null(app.Rotation.Problem);
+        Assert.Equal((2, null), (app.Desktop.Applied.Count, app.Rotation.Problem));
     }
 
     [Fact]
